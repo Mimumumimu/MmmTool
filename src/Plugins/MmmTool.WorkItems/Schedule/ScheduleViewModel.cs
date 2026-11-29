@@ -504,7 +504,7 @@ public sealed partial class ScheduleViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// できないときは全体を作り直す。
     /// 案件の中身はほかの案件に依存しない。
-    /// そのため、外した案件はその行のかたまりを抜くだけ、加えた案件はその案件の分だけを作って、名前の順の位置へ差し込めばよい。
+    /// そのため、外した案件はその行のかたまりを抜くだけ、加えた案件はその案件の分だけを作って、案件の並び順の位置へ差し込めばよい。
     /// 日付の軸は外したときは変えない。
     /// 縮めないで、開き直したときに、データに合わせる。
     /// 加えたときは軸の範囲に収まるときだけ差し込み、はみ出すときは全体を作り直す。
@@ -544,7 +544,7 @@ public sealed partial class ScheduleViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    /// <summary>加えた案件の行のかたまりを作り、案件の名前の順の位置へ差し込む</summary>
+    /// <summary>加えた案件の行のかたまりを作り、案件の並び順の位置へ差し込む</summary>
     /// <param name="projectId">案件の番号</param>
     /// <returns>反映できたら true (日付の軸の範囲に収まらないとき・案件が無いときは false)</returns>
     private bool InsertProjectRows(int projectId)
@@ -565,7 +565,7 @@ public sealed partial class ScheduleViewModel : ObservableObject, IDisposable
         var target = new List<ScheduleRow>();
         Visit(snapshot.Roots[0], 0, snapshot, target, []);
 
-        ProjectBlockRows.Insert(Rows, target);
+        ProjectBlockRows.Insert(Rows, target, _service.ProjectOrder);
         AddProjectTotal(snapshot.Roots[0], snapshot);
         UpdateTotalRow();
         UpdateEmptyState();

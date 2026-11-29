@@ -744,8 +744,12 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
     /// <summary>行を兄弟の中で上または下へ動かせるか</summary>
     /// <param name="row">行</param>
     /// <param name="delta">動かす数 (-1 で上、1 で下)。</param>
-    /// <returns>動かせれば true (案件は並びを動かせない)</returns>
-    public bool CanShift(WorkItemRow row, int delta) => !row.IsProject && !row.IsLocked && _service.CanShift(row.Key, delta);
+    /// <returns>
+    /// 動かせれば true。
+    /// 案件は、表示している案件の中で動かす。
+    /// </returns>
+    public bool CanShift(WorkItemRow row, int delta)
+        => row.IsProject ? _service.CanShiftProject(row.Key.Id, delta) : !row.IsLocked && _service.CanShift(row.Key, delta);
 
     /// <summary>行を兄弟の中で上または下へ動かす</summary>
     /// <param name="row">行</param>
@@ -760,7 +764,14 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
 
         try
         {
-            await _service.ShiftAsync(row.Key, delta);
+            if (row.IsProject)
+            {
+                await _service.ShiftProjectAsync(row.Key.Id, delta);
+            }
+            else
+            {
+                await _service.ShiftAsync(row.Key, delta);
+            }
             Error.Clear();
         }
         catch (DataFileException ex)
@@ -1487,7 +1498,7 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
     /// ページを開いていない間は作らない。
     /// 開くたびに読み直して作るため。
     /// スケジュールでの付け外しのたびに見えていない表を作り直さないため。
-    /// 案件の中身はほかの案件に依存しないので、外した案件は行のかたまりを抜くだけ、加えた案件はその案件の分だけ作って、名前の順の位置へ差し込む。
+    /// 案件の中身はほかの案件に依存しないので、外した案件は行のかたまりを抜くだけ、加えた案件はその案件の分だけ作って、案件の並び順の位置へ差し込む。
     /// 外した案件のうち、閉じていて表に出ていなかった行は次に全体を作り直すときに、使い回しの置き場から外れる。
     /// </remarks>
     private void OnServiceChanged(WorkChangedEventArgs args)
@@ -1527,7 +1538,7 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    /// <summary>加えた案件の行のかたまりを作り、案件の名前の順の位置へ差し込む</summary>
+    /// <summary>加えた案件の行のかたまりを作り、案件の並び順の位置へ差し込む</summary>
     /// <param name="projectId">案件の番号</param>
     /// <returns>反映できたら true (案件を読み込んでいないとき・すでに表に出ているときは false)</returns>
     private bool InsertProjectRows(int projectId)
@@ -1540,7 +1551,7 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
 
         var target = new List<WorkItemRow>();
         Visit(node, 0, target, []);
-        ProjectBlockRows.Insert(Rows, target);
+        ProjectBlockRows.Insert(Rows, target, _service.ProjectOrder);
         AfterRowsChanged();
         return true;
     }

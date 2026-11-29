@@ -912,15 +912,17 @@ public sealed partial class WorkItemPage : Page
             AddReportExclusionMenu(menu, row);
         }
 
-        // 案件の並びは名前の順で、案件の登録・名前の変更・削除は案件の管理のウィンドウで行う
+        // 「上へ」「下へ」は、案件では案件の並び (この PC の設定)を、グループ・作業では兄弟の中の並び (保存データ)を動かす
+        menu.Items.Add(new MenuFlyoutSeparator());
+        AddItem(menu, "上へ", () => ViewModel.ShiftAsync(row, -1), ViewModel.CanShift(row, -1));
+        AddItem(menu, "下へ", () => ViewModel.ShiftAsync(row, 1), ViewModel.CanShift(row, 1));
+
+        // 案件の登録・名前の変更・削除は案件の管理のウィンドウで行い、移動と削除は出さない
         if (row.IsProject)
         {
             return;
         }
 
-        menu.Items.Add(new MenuFlyoutSeparator());
-        AddItem(menu, "上へ", () => ViewModel.ShiftAsync(row, -1), ViewModel.CanShift(row, -1));
-        AddItem(menu, "下へ", () => ViewModel.ShiftAsync(row, 1), ViewModel.CanShift(row, 1));
         AddItem(menu, "移動…", () => ViewModel.MoveAsync(row), !row.IsLocked);
         menu.Items.Add(new MenuFlyoutSeparator());
         AddItem(menu, "削除…", () => ViewModel.DeleteAsync(row), !row.IsLocked);

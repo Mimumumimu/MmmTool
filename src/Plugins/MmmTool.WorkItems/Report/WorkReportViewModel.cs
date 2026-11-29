@@ -265,7 +265,7 @@ public sealed partial class WorkReportViewModel(WorkItemService service, ISettin
             return;
         }
         IsCopied = false;
-        PreviewText = WorkReportBuilder.Build(_data, _dataDates.From, _dataDates.Report, ShowHours, ShowProgress, ShowOnHold);
+        PreviewText = WorkReportBuilder.Build(_data, _dataDates.From, _dataDates.Report, ShowHours, ShowProgress, ShowOnHold, service.ProjectOrder);
         CanCopy = true;
     }
 

@@ -11,7 +11,7 @@ namespace MmmTool.WorkItems.Core;
 /// 実績は期間 (実績の開始日から報告日の前日まで)に工数が記入された作業か、完了にした作業で、実績に含めない印が無い作業。
 /// 予定は状態が作業予定・作業中で、予定に含めない印が無い作業。
 /// 保留は状態が保留で、予定に含めない印が無い作業で、1 件も無いか、切り替え (<c>showOnHold</c>)がオフなら区画を出さない。
-/// 並びは画面に表示している順で、案件は名前順、グループと作業は同じ親の下の並び順。
+/// 並びは画面に表示している順で、案件は案件の並び順、グループと作業は同じ親の下の並び順。
 /// 画面の表示の設定には従わない。
 /// </remarks>
 public static class WorkReportBuilder
@@ -45,6 +45,10 @@ public static class WorkReportBuilder
     /// 保留の区画 (■保留)を出すか。
     /// オフなら、保留の作業があっても区画ごと出さない。
     /// </param>
+    /// <param name="projectOrder">
+    /// 案件の並び順で、画面に表示している順と同じにする。
+    /// null なら番号の順。
+    /// </param>
     /// <returns>
     /// テキストで、行の区切りは CRLF。
     /// 末尾に改行は付けない。
@@ -54,9 +58,10 @@ public static class WorkReportBuilder
     /// 実績・予定・保留の中には出さない。
     /// 空 (空白だけも含む)のメモは無いものとして扱う。
     /// </remarks>
-    public static string Build(WorkReportData data, DateOnly from, DateOnly reportDate, bool showHours, bool showProgress, bool showOnHold)
+    public static string Build(WorkReportData data, DateOnly from, DateOnly reportDate, bool showHours, bool showProgress, bool showOnHold, WorkProjectOrder? projectOrder = null)
     {
         ArgumentNullException.ThrowIfNull(data);
+        var order = projectOrder ?? WorkProjectOrder.Default;
         var codes = new CodeBook(data.Content.Codes);
         var projects = data.Content.Projects.Where(p => !p.IsDeleted).ToDictionary(p => p.Id);
         var groups = ValidGroups(data.Content.Groups, projects);
@@ -102,13 +107,13 @@ public static class WorkReportBuilder
 
         var builder = new StringBuilder();
         builder.Append("■実績").Append(NewLine);
-        AppendSection(builder, done, projects, groups, codes, showProgress);
+        AppendSection(builder, done, projects, groups, codes, showProgress, order);
         builder.Append(NewLine).Append("■予定").Append(NewLine);
-        AppendSection(builder, planned, projects, groups, codes, showProgress);
+        AppendSection(builder, planned, projects, groups, codes, showProgress, order);
         if (showOnHold && onHold.Count > 0)
         {
             builder.Append(NewLine).Append("■保留").Append(NewLine);
-            AppendSection(builder, onHold, projects, groups, codes, showProgress);
+            AppendSection(builder, onHold, projects, groups, codes, showProgress, order);
         }
         if (dayNoteLines.Count > 0)
         {
@@ -171,7 +176,8 @@ public static class WorkReportBuilder
     /// <param name="groups">グループ</param>
     /// <param name="codes">コードブック (状態・進捗度の名前を引く)</param>
     /// <param name="showProgress">各作業に、進捗度を添えるか。</param>
-    private static void AppendSection(StringBuilder builder, List<ReportEntry> entries, Dictionary<int, WorkProject> projects, Dictionary<int, WorkGroup> groups, CodeBook codes, bool showProgress)
+    /// <param name="order">案件の並び順</param>
+    private static void AppendSection(StringBuilder builder, List<ReportEntry> entries, Dictionary<int, WorkProject> projects, Dictionary<int, WorkGroup> groups, CodeBook codes, bool showProgress, WorkProjectOrder order)
     {
         if (entries.Count == 0)
         {
@@ -188,7 +194,7 @@ public static class WorkReportBuilder
             parent.Children.Add(new Node(NodeKind.Work, entry.Item.Id, entry.Item.Name, entry.Item.SortOrder) { Entry = entry });
         }
 
-        foreach (var root in roots.Values.OrderBy(n => n.Name, StringComparer.CurrentCulture).ThenBy(n => n.Id))
+        foreach (var root in roots.Values.OrderBy(n => n.Id, Comparer<int>.Create(order.Compare)))
         {
             builder.Append('【').Append(root.Name).Append('】').Append(NewLine);
             AppendChildren(builder, root, 1, codes, showProgress);
