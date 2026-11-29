@@ -223,7 +223,7 @@ public interface IWorkItemRepository
     /// <exception cref="DataFileException">保存に失敗した</exception>
     Task<WorkDayNote> SetDayNoteAsync(DateOnly date, string note, CancellationToken cancellationToken = default);
 
-    /// <summary>案件マスターを名前で検索して読む</summary>
+    /// <summary>案件マスターを検索して読む</summary>
     /// <param name="query">
     /// 検索語。
     /// 名前の一部で、空なら絞らない。
@@ -232,16 +232,18 @@ public interface IWorkItemRepository
     /// <param name="selectedOnly">表示している案件だけを読むか (表示しない案件を除く)</param>
     /// <param name="hiddenProjectIds">表示しない案件の番号 (一覧の「表示しているか」の印と、先頭にまとめる並びに使う)。</param>
     /// <param name="selectedFirst">表示している案件を、先頭にまとめるか。</param>
+    /// <param name="projectOrder">案件の並び順 (決めた順の案件の番号で、空なら番号の順)</param>
     /// <param name="offset">読み始める位置</param>
     /// <param name="count">読む件数の上限</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>
     /// 案件の一覧。
-    /// 名前の順で、選んでいる案件を先頭にまとめるときはその中も名前の順にする。
+    /// 決めた順があればその順で、その後ろに無い案件を番号の順に並べる。
+    /// 選んでいる案件を先頭にまとめるときは、その中も同じ順にする。
     /// 論理削除済みを除く。
     /// </returns>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
-    Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, int offset, int count, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, IReadOnlyList<int> projectOrder, int offset, int count, CancellationToken cancellationToken = default);
 
     /// <summary>案件を追加する</summary>
     /// <param name="name">名前</param>

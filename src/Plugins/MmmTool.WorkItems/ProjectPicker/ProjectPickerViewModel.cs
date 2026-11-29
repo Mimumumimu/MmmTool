@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MmmSdk.Core.Components.Storage;
 using MmmSdk.Core.Utilities;
+using MmmSdk.WinUI.Components.Dialogs;
 using MmmSdk.WinUI.Components.Errors;
 using MmmTool.WorkItems.Core;
 
@@ -9,6 +10,7 @@ namespace MmmTool.WorkItems.ProjectPicker;
 
 /// <summary>表示する案件を選ぶ画面で、フライアウトで出す</summary>
 /// <param name="service">作業管理の読み書き</param>
+/// <param name="confirm">確認ダイアログを出す入口</param>
 /// <remarks>
 /// 案件マスターを検索して、チェックで選ぶ。
 /// チェックを入れる・外すとその場で保存する。
@@ -25,7 +27,7 @@ namespace MmmTool.WorkItems.ProjectPicker;
 /// オンのときは外した行が残る。
 /// 選んだ案件は一覧の先頭にまとめる。
 /// </remarks>
-public sealed partial class ProjectPickerViewModel(WorkItemService service) : ObservableObject
+public sealed partial class ProjectPickerViewModel(WorkItemService service, IDialogService confirm) : ObservableObject
 {
     /// <summary>1 回に読む件数</summary>
     private const int PageSize = 50;
@@ -70,6 +72,11 @@ public sealed partial class ProjectPickerViewModel(WorkItemService service) : Ob
     [ObservableProperty]
     public partial bool HasMore { get; private set; }
 
+    /// <summary>案件の並びを登録順に戻せるか</summary>
+    /// <remarks>並べ替えているときだけ true</remarks>
+    [ObservableProperty]
+    public partial bool CanResetOrder { get; private set; }
+
     /// <summary>一覧が空か</summary>
     /// <remarks>検索の結果が 0 件のときの案内を出す</remarks>
     [ObservableProperty]
@@ -101,7 +108,7 @@ public sealed partial class ProjectPickerViewModel(WorkItemService service) : Ob
         var version = ++_version;
         try
         {
-            var page = await service.SearchProjectsAsync(Query, activeOnly: false, selectedOnly: !ShowHidden, selectedFirst: true, 0, PageSize);
+            var page = await service.SearchProjectsAsync(Query, activeOnly: false, selectedOnly: !ShowHidden, selectedFirst: true, 0, PageSize, personalOrder: true);
             if (version != _version)
             {
                 return;
@@ -114,9 +121,34 @@ public sealed partial class ProjectPickerViewModel(WorkItemService service) : Ob
                 Items.Add(new ProjectChoice(entry));
             }
             HasMore = page.Count == PageSize;
+            CanResetOrder = service.HasCustomProjectOrder;
             IsEmpty = Items.Count == 0;
             EmptyText = !ShowHidden && Query.Length == 0 ? NoSelectedText : NoMatchText;
             Error.Clear();
+        }
+        catch (DataFileException ex)
+        {
+            Error.Show(ex.Message);
+        }
+    }
+
+    /// <summary>案件の並びを登録順に戻して、一覧を読み直す</summary>
+    /// <returns>戻す処理の完了を表すタスク</returns>
+    /// <remarks>
+    /// 全部の案件の並べ替えが消えて、元には戻せないので、確認ダイアログで確かめる。
+    /// キャンセルしたときは何もしない。
+    /// </remarks>
+    public async Task ResetOrderAsync()
+    {
+        try
+        {
+            if (!await confirm.ConfirmAsync("並びを登録順に戻す", "すべての案件を登録順に並べ直します。\n並べ替えた順は元に戻せません。", "戻す", "キャンセル"))
+            {
+                return;
+            }
+
+            await service.ResetProjectOrderAsync();
+            await RefreshAsync();
         }
         catch (DataFileException ex)
         {
@@ -140,7 +172,7 @@ public sealed partial class ProjectPickerViewModel(WorkItemService service) : Ob
         {
             // 外した案件は、問い合わせの結果から抜ける。読み始める位置は、その分だけ前にずらす
             var offset = Math.Max(0, Items.Count - Math.Max(0, _selectionShift));
-            var page = await service.SearchProjectsAsync(Query, activeOnly: false, selectedOnly: !ShowHidden, selectedFirst: true, offset, PageSize);
+            var page = await service.SearchProjectsAsync(Query, activeOnly: false, selectedOnly: !ShowHidden, selectedFirst: true, offset, PageSize, personalOrder: true);
             if (version != _version)
             {
                 return;

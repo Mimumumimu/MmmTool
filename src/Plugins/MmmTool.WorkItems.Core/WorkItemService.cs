@@ -58,6 +58,21 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// <summary>表示しない案件の番号を残す設定のキー</summary>
     private const string HiddenKey = WorkItemSettingKeys.HiddenProjects;
 
+    /// <summary>案件の並び順</summary>
+    /// <remarks>
+    /// この PC の設定に残し、作業管理の表・スケジュール・作業報告が同じ順を使う。
+    /// null は、まだ設定から読んでいないこと。
+    /// 作業管理のページを開く前にノートの作業報告が読むので、最初に使うときに読む。
+    /// </remarks>
+    private WorkProjectOrder? _projectOrder;
+
+    /// <summary>案件の並び順</summary>
+    /// <remarks>
+    /// 利用者が並べ替えた順で、並べ替えていない案件はその後ろに番号の順で並ぶ。
+    /// 値は変えられないので、読んだ側が持ち続けてよい。
+    /// </remarks>
+    public WorkProjectOrder ProjectOrder => _projectOrder ??= ReadProjectOrder();
+
     /// <summary>作業管理のコードマスタ</summary>
     private CodeBook _codes = CodeBook.Empty;
 
@@ -217,6 +232,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             Merge(data);
             _hidden.Clear();
             _hidden.UnionWith(hidden);
+            _projectOrder = ReadProjectOrder();
             _codes = new CodeBook(data.Codes);
             _day = day;
             _dayRecords = [.. records];
@@ -469,7 +485,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// <returns>案件の行の並び</returns>
     private IReadOnlyList<WorkNode> BuildTree(IEnumerable<WorkProject> projects, IEnumerable<WorkGroup> groups, IEnumerable<WorkItem> items, IEnumerable<WorkRecord> dayRecords, DateOnly date, bool mineOnly, CompletedDisplay completed, Func<WorkItem, bool>? keepWork)
     {
-        var roots = WorkItemTree.Build(projects, groups, items, dayRecords, date, _codes);
+        var roots = WorkItemTree.Build(projects, groups, items, dayRecords, date, _codes, ProjectOrder);
         if (mineOnly && HasAssignees)
         {
             WorkItemTree.RemoveWorks(roots, item => item.AssigneeUserId == UserId);
@@ -564,7 +580,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     private ScheduleSnapshot BuildSchedule(bool mineOnly, CompletedDisplay completed, IEnumerable<WorkProject> projects, IEnumerable<WorkGroup> groups, IEnumerable<WorkItem> items, IEnumerable<WorkRecord> records)
     {
         var today = Today;
-        var roots = WorkItemTree.Build(projects, groups, items, [], today, _codes);
+        var roots = WorkItemTree.Build(projects, groups, items, [], today, _codes, ProjectOrder);
         var recordList = records.ToList();
         var actuals = ScheduleActuals.Build(roots, recordList);
         var dayNotes = ScheduleDayNotes.Build(roots, recordList);
@@ -695,23 +711,129 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// <param name="selectedFirst">表示している案件を、先頭にまとめるか。</param>
     /// <param name="offset">読み始める位置</param>
     /// <param name="count">読む件数の上限</param>
+    /// <param name="personalOrder">この PC で並べ替えた案件の並び順を使うか。使わなければ番号の順。</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>案件の一覧</returns>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
-    public async Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, bool selectedFirst, int offset, int count, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, bool selectedFirst, int offset, int count, bool personalOrder = false, CancellationToken cancellationToken = default)
     {
-        // 表示しない案件の番号は、ロックの中で写しを取る (別の操作が書き換えている間に、数えない)
+        // 表示しない案件の番号と並び順は、ロックの中で写しを取る (別の操作が書き換えている間に、数えない)
         int[] hidden;
+        IReadOnlyList<int> order;
         await _lock.WaitAsync(cancellationToken);
         try
         {
             hidden = [.. _hidden];
+            order = personalOrder ? ProjectOrder.Ids : [];
         }
         finally
         {
             _lock.Release();
         }
-        return await repository.SearchProjectsAsync(query.Trim(), activeOnly, selectedOnly, hidden, selectedFirst, offset, count, cancellationToken);
+        return await repository.SearchProjectsAsync(query.Trim(), activeOnly, selectedOnly, hidden, selectedFirst, order, offset, count, cancellationToken);
+    }
+
+    /// <summary>案件を並べ替えているか</summary>
+    /// <remarks>false なら、全部の案件が番号の順 (登録順)で並んでいる。</remarks>
+    public bool HasCustomProjectOrder => ProjectOrder.Ids.Count > 0;
+
+    /// <summary>案件の並びを登録順に戻す</summary>
+    /// <returns>保存の完了を表すタスク</returns>
+    /// <remarks>
+    /// 登録順は、案件の番号の順。
+    /// 全部の案件の並べ替えが消える。
+    /// この PC の設定のキーを消すだけで、DB には触れない。
+    /// </remarks>
+    public async Task ResetProjectOrderAsync()
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!HasCustomProjectOrder)
+            {
+                return;
+            }
+            _projectOrder = WorkProjectOrder.Default;
+            if (UserId != 0)
+            {
+                await settings.RemoveAsync(WorkItemSettingKeys.ProjectOrder);
+            }
+            OnChangedLater();
+        }
+        finally
+        {
+            _lock.Release();
+            FlushChanged();
+        }
+    }
+
+    /// <summary>案件を表の上または下へ動かせるか</summary>
+    /// <param name="projectId">案件の番号</param>
+    /// <param name="delta">動かす数 (-1 で上、1 で下)。</param>
+    /// <returns>動かせれば true (先頭・末尾・読み込んでいない案件では false)</returns>
+    public bool CanShiftProject(int projectId, int delta)
+        => TryShiftProject(projectId, delta, out _);
+
+    /// <summary>案件を表の上または下へ 1 つ動かす</summary>
+    /// <param name="projectId">案件の番号</param>
+    /// <param name="delta">動かす数 (-1 で上、1 で下)。</param>
+    /// <returns>保存の完了を表すタスク。動かせないときは何もしない。</returns>
+    /// <remarks>
+    /// 並び順はこの PC の設定に残し、DB には書かない。
+    /// 表示している案件の隣と入れ替える。
+    /// 表示しない案件の位置は動かさない。
+    /// </remarks>
+    public async Task ShiftProjectAsync(int projectId, int delta)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!TryShiftProject(projectId, delta, out var shifted))
+            {
+                return;
+            }
+            _projectOrder = shifted;
+            await SaveProjectOrderAsync();
+            OnChangedLater();
+        }
+        finally
+        {
+            _lock.Release();
+            FlushChanged();
+        }
+    }
+
+    /// <summary>案件を動かした結果の並び順を求める</summary>
+    /// <param name="projectId">案件の番号</param>
+    /// <param name="delta">動かす数 (-1 で上、1 で下)。</param>
+    /// <param name="shifted">動かした結果の並び順</param>
+    /// <returns>動かせれば true</returns>
+    /// <remarks>
+    /// 決めた順と、読み込んでいる案件 (番号の順)をつないだ全体の中で、行ったほうの隣の表示している案件と入れ替える。
+    /// 決めた順に残っている表示しない案件は、位置を変えない。
+    /// </remarks>
+    private bool TryShiftProject(int projectId, int delta, out WorkProjectOrder shifted)
+    {
+        shifted = ProjectOrder;
+        if (!_projects.ContainsKey(projectId) || delta == 0)
+        {
+            return false;
+        }
+
+        var full = new WorkProjectOrder([.. ProjectOrder.Ids, .. _projects.Keys.Order()]).Ids.ToList();
+        var from = full.IndexOf(projectId);
+        var step = Math.Sign(delta);
+        for (var to = from + step; to >= 0 && to < full.Count; to += step)
+        {
+            if (!_projects.ContainsKey(full[to]))
+            {
+                continue;
+            }
+            (full[from], full[to]) = (full[to], full[from]);
+            shifted = new WorkProjectOrder(full);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>案件を追加する</summary>
@@ -822,6 +944,11 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             if (_hidden.Remove(projectId))
             {
                 await SaveHiddenAsync();
+            }
+            if (ProjectOrder.Ids.Contains(projectId))
+            {
+                _projectOrder = new WorkProjectOrder(ProjectOrder.Ids.Where(id => id != projectId));
+                await SaveProjectOrderAsync();
             }
             OnChangedLater();
             return null;
@@ -1525,6 +1652,27 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             .Select(text => int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0)
             .Where(id => id > 0)
             .Distinct()];
+    }
+
+    /// <summary>この PC の設定から案件の並び順を読む</summary>
+    /// <returns>並び順。ユーザーを特定していないとき・設定が無いときは、番号の順。</returns>
+    /// <remarks>
+    /// キーは <c>WorkItems.ProjectOrder</c>。
+    /// モードの切り替えでは、表示しない案件と同じく、この設定を消す。
+    /// 削除された案件の番号が残っても、並びに影響しない。
+    /// </remarks>
+    private WorkProjectOrder ReadProjectOrder()
+        => UserId == 0 ? WorkProjectOrder.Default : WorkProjectOrder.Parse(settings.Get(WorkItemSettingKeys.ProjectOrder, ""));
+
+    /// <summary>案件の並び順をこの PC の設定に残す</summary>
+    /// <returns>保存の完了を表すタスク</returns>
+    /// <remarks>設定を保存できなくても、この起動の間はメモリの内容で動く。</remarks>
+    private async Task SaveProjectOrderAsync()
+    {
+        if (UserId != 0)
+        {
+            await settings.SetAsync(WorkItemSettingKeys.ProjectOrder, ProjectOrder.ToString());
+        }
     }
 
     /// <summary>表示しない案件の番号をこの PC の設定に残す</summary>

@@ -11,6 +11,15 @@ public static class WorkItemSettingKeys
     /// </remarks>
     public const string HiddenProjects = "WorkItems.HiddenProjects";
 
+    /// <summary>案件の並び順</summary>
+    /// <remarks>
+    /// 案件の番号をカンマでつないだ文字列で、例は 5,1,7。
+    /// 上から順に並べる。
+    /// 無い案件は、この順の後ろに番号の順で並ぶ。
+    /// 無ければ、全部の案件を番号の順で並べる。
+    /// </remarks>
+    public const string ProjectOrder = "WorkItems.ProjectOrder";
+
     /// <summary>自分の担当だけを表示するか</summary>
     /// <remarks>
     /// 真偽で、作業管理の表とスケジュールで共有する。

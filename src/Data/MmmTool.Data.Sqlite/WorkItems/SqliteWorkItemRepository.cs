@@ -58,7 +58,7 @@ public sealed class SqliteWorkItemRepository(SqliteDatabase database, TimeProvid
         => Task.FromResult<IReadOnlyList<WorkAssignee>>([new WorkAssignee(UserId, "自分", true)]);
 
     /// <inheritdoc />
-    public override Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, int offset, int count, CancellationToken cancellationToken = default)
+    public override Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, IReadOnlyList<int> projectOrder, int offset, int count, CancellationToken cancellationToken = default)
         => Gateway.ReadAsync(
             session =>
             {
@@ -74,16 +74,17 @@ public sealed class SqliteWorkItemRepository(SqliteDatabase database, TimeProvid
                            CASE WHEN {finished} THEN (SELECT MAX(w.CompletedDate) FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0) ELSE @none END,
                            {stopped}
                     FROM WorkProject p
+                    LEFT JOIN (SELECT o.value AS Id, o.key AS Pos FROM json_each(@order) AS o) AS ord ON ord.Id = p.Id
                     WHERE p.IsDeleted = 0
                       AND (@query = '' OR p.Name LIKE '%' || @query || '%' ESCAPE '\')
                       AND (@activeOnly = 0 OR NOT {finished})
                       AND (@selectedOnly = 0 OR {ProjectFilter("p", "Id", exclude: true)})
-                    ORDER BY CASE WHEN @selectedFirst = 1 AND {ProjectFilter("p", "Id", exclude: true)} THEN 0 ELSE 1 END, p.Name, p.Id
+                    ORDER BY CASE WHEN @selectedFirst = 1 AND {ProjectFilter("p", "Id", exclude: true)} THEN 0 ELSE 1 END, CASE WHEN ord.Id IS NULL THEN 1 ELSE 0 END, ord.Pos, p.Id
                     LIMIT @count OFFSET @offset
                     """;
                 return session.QueryAsync(
                     sql,
-                    [("@projects", IdJson.From(hiddenProjectIds)), ("@none", WorkRowValues.NoDate), ("@closed", (int)WorkItemStatus.Closed), ("@query", EscapeLike(query)), ("@activeOnly", activeOnly), ("@selectedOnly", selectedOnly), ("@selectedFirst", selectedFirst), ("@count", count), ("@offset", offset)],
+                    [("@projects", IdJson.From(hiddenProjectIds)), ("@none", WorkRowValues.NoDate), ("@closed", (int)WorkItemStatus.Closed), ("@query", EscapeLike(query)), ("@activeOnly", activeOnly), ("@selectedOnly", selectedOnly), ("@selectedFirst", selectedFirst), ("@order", IdJson.From(projectOrder)), ("@count", count), ("@offset", offset)],
                     reader => new WorkProjectEntry(
                         reader.GetInt32(0),
                         reader.GetString(1),

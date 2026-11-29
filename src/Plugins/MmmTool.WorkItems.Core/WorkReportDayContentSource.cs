@@ -27,6 +27,14 @@ public class WorkReportDayContentSource(IWorkItemRepository repository) : IDayCo
     /// <summary>「進捗度表示」の選択を残す設定のキー</summary>
     public const string ShowProgressKey = "WorkItems.Report.ShowProgress";
 
+    /// <summary>報告に出す案件の並び順</summary>
+    /// <remarks>
+    /// 基底は番号の順。
+    /// この PC の並び順を持つ派生クラスが、差し替える。
+    /// Web 版のサーバーは、利用者の PC の設定を読めないので、番号の順のまま。
+    /// </remarks>
+    protected virtual WorkProjectOrder ProjectOrder => WorkProjectOrder.Default;
+
     /// <inheritdoc />
     public string Key => "WorkReport";
 
@@ -72,7 +80,8 @@ public class WorkReportDayContentSource(IWorkItemRepository repository) : IDayCo
             to,
             options.GetValueOrDefault(ShowHoursKey, false),
             options.GetValueOrDefault(ShowProgressKey, true),
-            showOnHold: true);
+            showOnHold: true,
+            ProjectOrder);
     }
 
     /// <inheritdoc />
@@ -84,6 +93,7 @@ public class WorkReportDayContentSource(IWorkItemRepository repository) : IDayCo
         var reports = await repository.LoadReportsAsync(from, to, userIds, cancellationToken).ConfigureAwait(false);
         var showHours = options.GetValueOrDefault(ShowHoursKey, false);
         var showProgress = options.GetValueOrDefault(ShowProgressKey, true);
-        return reports.ToDictionary(report => report.Key, report => WorkReportBuilder.Build(report.Value, from, to, showHours, showProgress, showOnHold: true));
+        var order = ProjectOrder;
+        return reports.ToDictionary(report => report.Key, report => WorkReportBuilder.Build(report.Value, from, to, showHours, showProgress, showOnHold: true, order));
     }
 }

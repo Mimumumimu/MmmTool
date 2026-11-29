@@ -55,6 +55,7 @@
 | 作業報告の「進捗度表示」 | `WorkItems.Report.ShowProgress` | 真偽。既定は true |
 | ノートに作業報告の枠を出すか | `Notes.Sources.WorkReport.Enabled` | 真偽。既定は false。詳細は [notes-sources.md](notes-sources.md) |
 | 表示しない案件 | `WorkItems.HiddenProjects` | 案件の番号をカンマでつないだ文字列で、例は `1,5,7`。無ければ全部表示 |
+| 案件の並び順 | `WorkItems.ProjectOrder` | 案件の番号をカンマでつないだ文字列で、例は `5,1,7`。先に並べる順で、無い案件は後ろに番号の順。無ければ番号の順 |
 | 読み上げの音量 | `Speech.VolumePercent` | 0〜100 の整数 |
 | サイドバーの幅 | `Navigation.IsPaneOpen` | 真偽。true は文字つき、false はアイコンだけ。無ければ true。MmmTool・MmmBatch・MmmToolAdmin が、それぞれの `Data/AppSettings.json` に持つ。詳細は [tray-and-main.md](tray-and-main.md) |
 | メインウィンドウの × ボタンの動き | `Shell.CloseButtonAction` | `"Tray"` (トレイに残る)・`"Exit"` (終了する)の文字列。無ければ・読めない値なら `"Tray"`。詳細は [settings.md](settings.md) |

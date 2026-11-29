@@ -46,7 +46,7 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     /// 完了済み・止めている・選んでいるかを 1 回の問い合わせで返す。
     /// 書き方が DB の種類で大きく違うので、種類ごとに書く。
     /// </remarks>
-    public abstract Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, int offset, int count, CancellationToken cancellationToken = default);
+    public abstract Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, IReadOnlyList<int> projectOrder, int offset, int count, CancellationToken cancellationToken = default);
 
     /// <summary>行の位置を書く SQL</summary>
     /// <remarks>

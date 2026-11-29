@@ -47,6 +47,11 @@ public sealed partial class ProjectPickerButton : UserControl
         }
     }
 
+    /// <summary>「登録順に戻す」が押されたら、案件の並びを戻す</summary>
+    /// <param name="sender">ボタン</param>
+    /// <param name="e">イベントの情報</param>
+    private void OnResetOrderClick(object sender, RoutedEventArgs e) => Picker.ResetOrderAsync().Forget();
+
     /// <summary>一覧の最後の行が作られたら続きを読む</summary>
     /// <param name="sender">一覧</param>
     /// <param name="args">行が作られたときの情報</param>

@@ -74,7 +74,7 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
             cancellationToken);
 
     /// <inheritdoc />
-    public override Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, int offset, int count, CancellationToken cancellationToken = default)
+    public override Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, IReadOnlyList<int> projectOrder, int offset, int count, CancellationToken cancellationToken = default)
         => Gateway.ReadAsync(
             session =>
             {
@@ -88,6 +88,7 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
                                  AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.StatusCodeNo <> @closed AND w.StatusCodeNo NOT IN ({WorkItemStatuses.StoppedSqlList}))
                                 THEN 1 ELSE 0 END
                     FROM dbo.WorkProject p
+                    LEFT JOIN (SELECT CAST(o.[value] AS int) AS Id, CAST(o.[key] AS int) AS Pos FROM OPENJSON(@order) AS o) AS ord ON ord.Id = p.Id
                     CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0)
                                               AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND (w.CompletedDate = @none OR w.StatusCodeNo <> @closed))
                                          THEN 1 ELSE 0 END AS IsFinished) f
@@ -95,12 +96,12 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
                       AND (@query = N'' OR p.Name LIKE N'%' + @query + N'%' ESCAPE N'\')
                       AND (@activeOnly = 0 OR f.IsFinished = 0)
                       AND (@selectedOnly = 0 OR {ProjectFilter("p", "Id", exclude: true)})
-                    ORDER BY CASE WHEN @selectedFirst = 1 AND {ProjectFilter("p", "Id", exclude: true)} THEN 0 ELSE 1 END, p.Name, p.Id
+                    ORDER BY CASE WHEN @selectedFirst = 1 AND {ProjectFilter("p", "Id", exclude: true)} THEN 0 ELSE 1 END, CASE WHEN ord.Id IS NULL THEN 1 ELSE 0 END, ord.Pos, p.Id
                     OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
                     """;
                 return session.QueryAsync(
                     sql,
-                    [("@projects", IdJson.From(hiddenProjectIds)), ("@none", WorkRowValues.NoDate), ("@closed", (int)WorkItemStatus.Closed), ("@query", EscapeLike(query)), ("@activeOnly", activeOnly), ("@selectedOnly", selectedOnly), ("@selectedFirst", selectedFirst), ("@offset", offset), ("@count", count)],
+                    [("@projects", IdJson.From(hiddenProjectIds)), ("@none", WorkRowValues.NoDate), ("@closed", (int)WorkItemStatus.Closed), ("@query", EscapeLike(query)), ("@activeOnly", activeOnly), ("@selectedOnly", selectedOnly), ("@selectedFirst", selectedFirst), ("@order", IdJson.From(projectOrder)), ("@offset", offset), ("@count", count)],
                     reader => new WorkProjectEntry(
                         reader.GetInt32(0),
                         reader.GetString(1),

@@ -4,7 +4,7 @@ namespace MmmTool.WorkItems.Core;
 
 /// <summary>案件・グループ・作業の一覧から木構造と集計値を作る</summary>
 /// <remarks>
-/// 案件は名前の順で、同じなら番号の順。
+/// 案件は <see cref="WorkProjectOrder"/> の順 (利用者が決めた順、無い案件はその後ろに番号の順)。
 /// グループと作業は同じ親の下で混ざって、<c>SortOrder</c> の並び、同じなら グループ → 作業、番号の順。
 /// 親が見つからない行 (手で直したデータなど)はその案件の直下に置く。
 /// 案件が読み込まれていない行は出さない。
@@ -14,22 +14,6 @@ namespace MmmTool.WorkItems.Core;
 /// </remarks>
 public static class WorkItemTree
 {
-    /// <summary>2 つの案件の並びを比べる</summary>
-    /// <param name="nameA">1 つ目の案件の名前</param>
-    /// <param name="idA">1 つ目の案件の番号</param>
-    /// <param name="nameB">2 つ目の案件の名前</param>
-    /// <param name="idB">2 つ目の案件の番号</param>
-    /// <returns>1 つ目が後ろなら正の値、前なら負の値、同じなら 0。</returns>
-    /// <remarks>
-    /// 名前の順で、同じなら番号の順にする。
-    /// Build の並びと同じ。
-    /// </remarks>
-    public static int CompareProjects(string nameA, int idA, string nameB, int idB)
-    {
-        var compared = StringComparer.CurrentCulture.Compare(nameA, nameB);
-        return compared != 0 ? compared : idA.CompareTo(idB);
-    }
-
     /// <summary>木構造を作り、集計値を計算する</summary>
     /// <param name="projects">案件 (論理削除済みは含めない)</param>
     /// <param name="groups">グループ (論理削除済みは含めない)</param>
@@ -40,6 +24,7 @@ public static class WorkItemTree
     /// </param>
     /// <param name="date">入力日 (実績 (日)の計算に使う)</param>
     /// <param name="codes">コードブック (進捗度のコード番号を %の値にするために使う)</param>
+    /// <param name="projectOrder">案件の並び順 (null なら番号の順)</param>
     /// <returns>案件の行の並び</returns>
     public static IReadOnlyList<WorkNode> Build(
         IEnumerable<WorkProject> projects,
@@ -47,11 +32,12 @@ public static class WorkItemTree
         IEnumerable<WorkItem> items,
         IEnumerable<WorkRecord> dayRecords,
         DateOnly date,
-        CodeBook codes)
+        CodeBook codes,
+        WorkProjectOrder? projectOrder = null)
     {
+        var order = projectOrder ?? WorkProjectOrder.Default;
         var roots = projects
-            .OrderBy(p => p.Name, StringComparer.CurrentCulture)
-            .ThenBy(p => p.Id)
+            .OrderBy(p => p.Id, Comparer<int>.Create(order.Compare))
             .Select(p => new WorkNode(new WorkKey(WorkRowKind.Project, p.Id)) { Project = p })
             .ToList();
         var projectNodes = roots.ToDictionary(n => n.Project!.Id);

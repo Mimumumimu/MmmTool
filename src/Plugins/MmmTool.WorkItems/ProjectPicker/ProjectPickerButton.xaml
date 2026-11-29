@@ -20,11 +20,24 @@
                         InputScope="Hiragana"
                         PlaceholderText="案件を検索"
                         Text="{x:Bind Picker.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <CheckBox
-                        Grid.Row="1"
-                        MinWidth="0"
-                        Content="非表示の案件も表示"
-                        IsChecked="{x:Bind Picker.ShowHidden, Mode=TwoWay}" />
+                    <Grid Grid.Row="1" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox
+                            MinWidth="0"
+                            Content="非表示の案件も表示"
+                            IsChecked="{x:Bind Picker.ShowHidden, Mode=TwoWay}" />
+                        <Button
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Click="OnResetOrderClick"
+                            Content="登録順に戻す"
+                            IsEnabled="{x:Bind Picker.CanResetOrder, Mode=OneWay}"
+                            Style="{StaticResource TextBlockButtonStyle}"
+                            ToolTipService.ToolTip="すべての案件を登録順に並べ直します" />
+                    </Grid>
                     <InfoBar
                         Grid.Row="2"
                         IsOpen="{x:Bind Picker.Error.IsOpen, Mode=TwoWay}"

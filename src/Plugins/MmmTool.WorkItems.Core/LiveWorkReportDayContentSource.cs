@@ -10,6 +10,9 @@ namespace MmmTool.WorkItems.Core;
 /// </remarks>
 public sealed class LiveWorkReportDayContentSource : WorkReportDayContentSource
 {
+    /// <summary>作業管理の読み書き</summary>
+    private readonly WorkItemService _service;
+
     /// <summary>提供元を作る</summary>
     /// <param name="repository">作業管理の保存先</param>
     /// <param name="service">
@@ -19,6 +22,11 @@ public sealed class LiveWorkReportDayContentSource : WorkReportDayContentSource
     public LiveWorkReportDayContentSource(IWorkItemRepository repository, WorkItemService service)
         : base(repository)
     {
+        _service = service;
         service.Changed += (_, _) => RaiseChanged();
     }
+
+    /// <inheritdoc />
+    /// <remarks>この PC で並べ替えた順を使う。画面に表示している案件の並びと同じ。</remarks>
+    protected override WorkProjectOrder ProjectOrder => _service.ProjectOrder;
 }

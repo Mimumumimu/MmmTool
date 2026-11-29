@@ -20,8 +20,8 @@ public interface IProjectBlockRow : ITreeGridRow
 /// <remarks>
 /// 作業管理の表とスケジュールで共有する。
 /// 案件の中身はほかの案件に依存しない。
-/// そのため、外した案件は行のかたまりを抜くだけ、加えた案件はその案件の分だけ作った行を、名前の順の位置へ差し込めばよい。
-/// 案件の並び (名前の順、同じなら番号の順)は <see cref="WorkItemTree.CompareProjects"/> と同じ。
+/// そのため、外した案件は行のかたまりを抜くだけ、加えた案件はその案件の分だけ作った行を、案件の並び順の位置へ差し込めばよい。
+/// 案件の並びは <see cref="WorkProjectOrder"/> と同じ。
 /// </remarks>
 public static class ProjectBlockRows
 {
@@ -71,21 +71,22 @@ public static class ProjectBlockRows
         return removed;
     }
 
-    /// <summary>案件のかたまりを案件の名前の順の位置へ差し込む</summary>
+    /// <summary>案件のかたまりを案件の並び順の位置へ差し込む</summary>
     /// <typeparam name="TRow">行の型</typeparam>
     /// <param name="rows">表に渡している行の一覧</param>
     /// <param name="block">
     /// 差し込む行で、先頭が案件の行。
     /// 上から順。
     /// </param>
-    public static void Insert<TRow>(IList<TRow> rows, IReadOnlyList<TRow> block)
+    /// <param name="order">案件の並び順</param>
+    public static void Insert<TRow>(IList<TRow> rows, IReadOnlyList<TRow> block, WorkProjectOrder order)
         where TRow : class, IProjectBlockRow
     {
         var project = block[0];
         var index = rows.Count;
         for (var i = 0; i < rows.Count; i++)
         {
-            if (rows[i].IsProject && WorkItemTree.CompareProjects(rows[i].Name, rows[i].Key.Id, project.Name, project.Key.Id) > 0)
+            if (rows[i].IsProject && order.Compare(rows[i].Key.Id, project.Key.Id) > 0)
             {
                 index = i;
                 break;
