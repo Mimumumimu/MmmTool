@@ -83,7 +83,7 @@ public sealed partial class WorkReportWindow : Window
 
         _modal.SetOwner(owner);
         var scale = _modal.OwnerScale;
-        this.UseFixedPresenter(isDialog: true, isResizable: true, new SizeInt32((int)(MinimumWidth * scale), (int)(MinimumHeight * scale)), isMaximizable: true);
+        this.UseFixedPresenter(isDialog: true, isResizable: true, new Windows.Foundation.Size(MinimumWidth, MinimumHeight), scale, isMaximizable: true);
         this.ResizeClientDip(InitialWidth, InitialHeight, scale);
         _modal.CenterOnOwner();
 

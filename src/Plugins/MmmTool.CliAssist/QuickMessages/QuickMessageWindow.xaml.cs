@@ -90,7 +90,7 @@ public sealed partial class QuickMessageWindow : Window
 
         _modal.SetOwner(owner);
         var scale = _modal.OwnerScale;
-        this.UseFixedPresenter(isDialog: true, isResizable: true, new SizeInt32((int)(MinimumWidth * scale), (int)(MinimumHeight * scale)));
+        this.UseFixedPresenter(isDialog: true, isResizable: true, new Windows.Foundation.Size(MinimumWidth, MinimumHeight), scale);
         // 画面の小さいモニターでも、全体が見えるように、作業領域に収まる高さに抑える
         this.ResizeClientDip(InitialWidth, Math.Min(InitialHeight, _modal.GetAvailableHeightDip()), scale);
         _modal.CenterOnOwner();

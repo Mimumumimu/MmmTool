@@ -199,7 +199,7 @@ public sealed partial class NoteEditWindow : Window
         var height = Math.Min(schedule ? ScheduleWindowHeight : WindowHeight, _modal.GetAvailableHeightDip());
         var minimumWidth = Math.Min(schedule ? ScheduleMinimumWidth : MinimumWidth, width);
         var minimumHeight = Math.Min(MinimumHeight, height);
-        this.UseFixedPresenter(isDialog: true, isResizable: true, new SizeInt32((int)(minimumWidth * scale), (int)(minimumHeight * scale)));
+        this.UseFixedPresenter(isDialog: true, isResizable: true, new Windows.Foundation.Size(minimumWidth, minimumHeight), scale);
         this.ResizeClientDip(width, height - TitleBarHeight, _modal.OwnerScale, roundUp: true);
         _modal.CenterOnOwner();
 

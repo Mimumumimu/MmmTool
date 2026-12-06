@@ -106,7 +106,7 @@ public sealed partial class ProjectManagerWindow : Window
 
         _modal.SetOwner(owner);
         var scale = _modal.OwnerScale;
-        this.UseFixedPresenter(isDialog: true, isResizable: true, new SizeInt32((int)(MinimumWidth * scale), (int)(MinimumHeight * scale)));
+        this.UseFixedPresenter(isDialog: true, isResizable: true, new Windows.Foundation.Size(MinimumWidth, MinimumHeight), scale);
         this.ResizeClientDip(InitialWidth, InitialHeight, scale);
         _modal.CenterOnOwner();
 
