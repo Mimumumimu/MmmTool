@@ -14,7 +14,8 @@
     - `SetForegroundWindow=False`: 前面化の権利が無い。待ちを挟む前の、クリックの処理の中で前面化する作りにする。保険として、Windows App SDK 2.1.9 にある `AppWindow.MoveInZOrderAtTop` を使う。
     - `SetForegroundWindow=True` なのに後ろに残る: 前面化のあとに、通知を閉じる `CloseAfterClick` か作り直しの `Present` が、前面を奪っている。順序を見直す。
   - 直したら、計測のコードとログを消し、`BringToFront` に戻す。
-  - 閉じている画面を新しく開く経路は `Activate()` だけで `BringToFront` を通らない。docs/specs/reminders.md の「前面に出すのは SDK の `BringToFront`」と食い違うので、直すときにそろえる。
+  - 閉じている画面を新しく開く経路 (`ReminderWindowService.ShowAsync`)は、`Activate()` だけで前面化していなかった。ここでも `BringToFrontTraced` を呼び、結果をログに書く。
+  - 直したら、この経路も `BringToFront` に戻す。画面の `ReminderMainWindow.ShowAsync` の `Activate()` は、`BringToFront` にそろえる。
 
 ## そのうち (方向だけ)
 

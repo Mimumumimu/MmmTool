@@ -90,11 +90,9 @@ public sealed partial class ReminderMainWindow : Window
         // 空の画面が一瞬見えないよう、読み込んでから出す
         await ViewModel.InitializeAsync();
 
-        // 最小の大きさの倍率は、置くモニターのものを使うため、位置を復元してから求める
+        // 最小の大きさの倍率は、置くモニターのものを使うため、位置を復元してから指定する
         WindowBoundsKeeper.Attach(this, _positions, "ReminderMainWindow", InitialWidth, InitialHeight, DefaultWindowPlacement.PrimaryBottomRight);
-        var scale = this.GetDpiScale();
-
-        this.UseFixedPresenter(isDialog: false, isResizable: true, new SizeInt32((int)(MinimumWidth * scale), (int)(MinimumHeight * scale)));
+        this.UseFixedPresenter(isDialog: false, isResizable: true, new Windows.Foundation.Size(MinimumWidth, MinimumHeight));
         Activate();
     }
 

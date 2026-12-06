@@ -41,6 +41,7 @@
   - 詳細は [architecture.md](../architecture.md) の「エラーの扱い」
 - ウィンドウの位置と大きさは、変更から 1 秒後に保存し、次回の起動で復元する
   - 保存には SDK の `WindowBoundsKeeper.Attach` を使う
+  - 大きさは 100% を基準にした DIP で覚え、倍率の違うモニターへ移したときも保つ ([notification-dialog.md](../../external/MmmSdk/docs/notification-dialog.md) の位置の保存を参照)
   - 保存が無い・画面外 (面積の 50% 未満しか見えない)ときは、既定の 1280×720 DIP (DPI に合わせる)で作業領域の中央に出す
   - 最小化・最大化・非表示の間は保存しない
 - ページは、ページごとのスコープから DI で生成してキャッシュする (SDK の `PageProvider`)

@@ -46,7 +46,9 @@ public sealed class ReminderWindowService(IServiceScopeFactory scopeFactory, IDi
         try
         {
             var created = await _opening;
-            WriteTrace($"閉じていた画面を新しく開いた: クリックから {Stopwatch.GetElapsedTime(_clickedAt).TotalMilliseconds:F0}ms");
+            // TEMP(計測): 原因が決まったら BringToFront() に戻す。Activate() だけでは、読み込みを待つ間に前面化の権利が切れて後ろに開くことがあるため、ここでも前面に出す
+            var trace = created.BringToFrontTraced();
+            WriteTrace($"閉じていた画面を新しく開いた: クリックから {Stopwatch.GetElapsedTime(_clickedAt).TotalMilliseconds:F0}ms / {trace}");
             return created;
         }
         catch
