@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using MmmSdk.Core.Components.Git;
 using MmmSdk.Core.Components.Logging;
 using MmmSdk.Core.Components.Storage;
+using MmmSdk.Core.Utilities;
 using MmmSdk.WinUI.Components.Dialogs;
 using MmmSdk.WinUI.Components.Errors;
 using MmmSdk.WinUI.Controls;
@@ -30,8 +31,35 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <summary>確認の失敗の表示</summary>
     private const string FetchFailedText = "リモートを確認できませんでした (fetch)";
 
+    /// <summary>git.exe が無いときの表示</summary>
+    private const string GitMissingText = "Git が見つかりません。Git for Windows をインストールしてから、更新ボタンを押してください。";
+
     /// <summary>確認に失敗したリポジトリ</summary>
     private readonly HashSet<string> _fetchFailed = new(StringComparer.OrdinalIgnoreCase);
+
+    // 2 つの枠は破棄しない。ページを捨てたあとも、途中の処理が枠を返すため。
+    /// <summary>同時に読む数の枠</summary>
+    /// <remarks>一覧全体の更新と行の更新で共有する</remarks>
+    private readonly SemaphoreSlim _gate = new(Parallelism);
+
+    /// <summary>手元だけの読み直しで同時に読む数の枠</summary>
+    private readonly SemaphoreSlim _reloadGate = new(Parallelism);
+
+    /// <summary>更新の順番待ちか途中のリポジトリ</summary>
+    /// <remarks>同じリポジトリを重ねて確認しないため</remarks>
+    private readonly HashSet<string> _busy = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>確認の日時を保存するまで待つ時間</summary>
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(3);
+
+    /// <summary>保存していない確認の日時があるか</summary>
+    private bool _hasNewFetchedAt;
+
+    /// <summary>確認の日時の保存を待っている途中か</summary>
+    private bool _isSaveScheduled;
+
+    /// <summary>ページを一度開いたか</summary>
+    private bool _isOpened;
 
     /// <summary>読み取りの途中か</summary>
     private bool _isReading;
@@ -75,8 +103,15 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <summary>リモートも確認する更新の途中か</summary>
     /// <remarks>手元だけの読み直しはすぐ終わるので、画面の表示と操作を変えない。</remarks>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(CanEditFolders))]
     public partial bool IsFetching { get; private set; }
+
+    /// <summary>監視フォルダと対象外を変えられるか</summary>
+    /// <remarks>
+    /// 行の更新の途中で一覧を作り直すと途中の表示が消えるので、
+    /// その間も変えられないようにする。
+    /// </remarks>
+    public bool CanEditFolders => !IsFetching && _busy.Count == 0;
 
     /// <summary>操作できるか</summary>
     public bool IsIdle => !IsFetching;
@@ -90,10 +125,53 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     [ObservableProperty]
     public partial bool HasNoFolders { get; private set; }
 
-    /// <summary>ページを開いたときに読み直して確認する</summary>
+    /// <summary>ページを表示したときに読み込む</summary>
     /// <returns>読み直しの完了を表すタスク</returns>
-    /// <remarks>利用者の操作ではないので認証の入力画面を出さない</remarks>
-    public Task OpenAsync() => RefreshAsync(fetch: true, allowPrompt: false);
+    /// <remarks>
+    /// 最初の 1 回はリモートも確認する。
+    /// 2 回目からは手元だけを読み直す。
+    /// 項目を切り替えるたびに更新が走らないよう、リモートへは問い合わせない。
+    /// 確認が進んでいる間は手元も読むので重ねない。
+    /// 利用者の操作ではないので認証の入力画面を出さない。
+    /// </remarks>
+    public Task OpenAsync()
+    {
+        if (!_isOpened)
+        {
+            _isOpened = true;
+            return RefreshAsync(fetch: true, allowPrompt: false);
+        }
+
+        return IsFetching ? Task.CompletedTask : ReloadAsync();
+    }
+
+    /// <summary>行の下のリポジトリだけを読み直して確認する</summary>
+    /// <param name="row">対象の行</param>
+    /// <returns>確認の完了を表すタスク</returns>
+    /// <remarks>リポジトリの行はそのリポジトリだけ、フォルダの行は下の全部を確認する。</remarks>
+    public async Task UpdateAsync(GitRow row)
+    {
+        static IEnumerable<GitTreeNode> Repositories(GitTreeNode node)
+            => node.IsRepository ? [node] : node.Children.SelectMany(Repositories);
+
+        var targets = Repositories(row.Node).Select(n => _rowsByNode.GetValueOrDefault(n)).OfType<GitRow>().ToList();
+        var cancellationToken = _disposed.Token;
+        try
+        {
+            var client = await Task.Run(GitClient.Locate, cancellationToken);
+            if (client is null)
+            {
+                Error.Show(GitMissingText);
+                return;
+            }
+
+            await UpdateRowsAsync(client, targets, fetch: true, allowPrompt: true, fetchWithoutUpstream: true, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // ページを捨てたので、続きは要らない
+        }
+    }
 
     /// <summary>手元の状態だけを読み直す</summary>
     /// <returns>読み直しの完了を表すタスク</returns>
@@ -123,7 +201,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     [RelayCommand]
     private async Task AddFolderAsync()
     {
-        if (IsFetching || await folderPicker.PickFolderAsync() is not { } folder)
+        if (!CanEditFolders || await folderPicker.PickFolderAsync() is not { } folder)
         {
             return;
         }
@@ -145,7 +223,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <remarks>一覧から外すだけでフォルダは残る</remarks>
     public async Task RemoveFolderAsync(string folder)
     {
-        if (!IsFetching && _settings.Folders.Remove(folder))
+        if (CanEditFolders && _settings.Folders.Remove(folder))
         {
             await SaveAndRefreshAsync();
         }
@@ -157,7 +235,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <remarks>下の階層も一覧に出なくなる</remarks>
     public async Task ExcludeAsync(GitRow row)
     {
-        if (!IsFetching && !_settings.Excluded.Contains(row.FullPath, StringComparer.OrdinalIgnoreCase))
+        if (CanEditFolders && !_settings.Excluded.Contains(row.FullPath, StringComparer.OrdinalIgnoreCase))
         {
             _settings.Excluded.Add(row.FullPath);
             await SaveAndRefreshAsync();
@@ -169,7 +247,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <returns>保存と読み直しの完了を表すタスク</returns>
     public async Task RestoreAsync(string folder)
     {
-        if (!IsFetching && _settings.Excluded.Remove(folder))
+        if (CanEditFolders && _settings.Excluded.Remove(folder))
         {
             await SaveAndRefreshAsync();
         }
@@ -195,19 +273,65 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <returns>読み直しの完了を表すタスク</returns>
     private async Task SaveAndRefreshAsync()
     {
-        string? failure = null;
-        try
-        {
-            await repository.SaveAsync(_settings);
-        }
-        catch (DataFileException ex)
-        {
-            failure = ex.Message;
-        }
+        var failure = await SaveSettingsAsync();
         ShowFolders();
         await RefreshAsync(fetch: true, allowPrompt: false);
         // 読み直しがエラーの表示を消すので、あとで出す
         if (failure is not null)
+        {
+            Error.Show(failure);
+        }
+    }
+
+    /// <summary>保存内容を書き出す</summary>
+    /// <returns>
+    /// 失敗の理由
+    /// 成功なら null
+    /// </returns>
+    /// <remarks>
+    /// 書き出しは画面のスレッドの外で進むので、途中で変わらない写しを渡す。
+    /// 監視フォルダの外になった確認の日時は残さない。
+    /// </remarks>
+    private async Task<string?> SaveSettingsAsync()
+    {
+        var snapshot = new GitSettings
+        {
+            Folders = [.. _settings.Folders],
+            Excluded = [.. _settings.Excluded],
+            FetchedAt = _settings.FetchedAt
+                .Where(p => _settings.Folders.Any(f => IsSameOrInside(f, p.Key)))
+                .ToDictionary(),
+        };
+        _hasNewFetchedAt = false;
+        try
+        {
+            await repository.SaveAsync(snapshot);
+            return null;
+        }
+        catch (DataFileException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>確認の日時を少し待ってからまとめて保存する</summary>
+    /// <returns>保存の完了を表すタスク</returns>
+    /// <remarks>
+    /// 全部の確認が終わる前にアプリを終えても残るように、途中でも保存する。
+    /// 1 件ごとに書き直さないよう、待つ間の分はまとめる。
+    /// </remarks>
+    private async Task SaveLaterAsync()
+    {
+        if (_isSaveScheduled)
+        {
+            return;
+        }
+
+        _isSaveScheduled = true;
+        await Task.Delay(SaveDelay);
+        _isSaveScheduled = false;
+        // 捨てたあとの分は、捨てるときに保存済み。古い内容で新しい保存を上書きしない
+        if (!_disposed.IsCancellationRequested && _hasNewFetchedAt && await SaveSettingsAsync() is { } failure)
         {
             Error.Show(failure);
         }
@@ -281,7 +405,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         var client = await Task.Run(GitClient.Locate, cancellationToken);
         if (client is null)
         {
-            Error.Show("Git が見つかりません。Git for Windows をインストールしてから、更新ボタンを押してください。");
+            Error.Show(GitMissingText);
             return;
         }
 
@@ -299,34 +423,120 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         }
         ShowRows();
 
-        using var gate = new SemaphoreSlim(Parallelism);
-
         var targets = _rowsByNode.Values.Where(r => r.Node.IsRepository).ToList();
-        // 手元だけの読み直しはすぐ終わり、輪がちらつくので出さない
-        foreach (var row in targets)
+        await UpdateRowsAsync(client, targets, fetch, allowPrompt, fetchWithoutUpstream: false, cancellationToken);
+    }
+
+    /// <summary>リポジトリの行を読み直す</summary>
+    /// <param name="client">git の呼び出し</param>
+    /// <param name="rows">対象の行</param>
+    /// <param name="fetch">リモートの更新も確認するか</param>
+    /// <param name="allowPrompt">認証の入力画面を出してよいか</param>
+    /// <param name="fetchWithoutUpstream">追跡するリモートのブランチが無い行も確認するか</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>読み直しの完了を表すタスク</returns>
+    /// <remarks>
+    /// サーバーの応答を待たずに手元の状態が出るよう、全部の行の手元を読んでからリモートを確認する。
+    /// 手元だけの読み直しは利用者の操作ではないので、ボタンは押せるままにする。
+    /// </remarks>
+    private async Task UpdateRowsAsync(GitClient client, List<GitRow> rows, bool fetch, bool allowPrompt, bool fetchWithoutUpstream, CancellationToken cancellationToken)
+    {
+        var targets = fetch ? rows.Where(r => _busy.Add(r.FullPath)).ToList() : rows;
+        OnPropertyChanged(nameof(CanEditFolders));
+        // 手元だけの読み直しは、行の更新が出している途中の表示を変えない
+        if (fetch)
         {
-            row.IsUpdating = fetch;
+            foreach (var row in targets)
+            {
+                row.IsBusy = true;
+            }
+        }
+        // 手元だけの読み直しは、順番を待っている確認の後ろに並ばせない
+        var gate = fetch ? _gate : _reloadGate;
+
+        void Finish(GitRow row)
+        {
+            if (fetch)
+            {
+                _busy.Remove(row.FullPath);
+                row.IsBusy = false;
+                OnPropertyChanged(nameof(CanEditFolders));
+            }
         }
 
-        await Task.WhenAll(targets.Select(async row =>
+        var needsFetch = await Task.WhenAll(targets.Select(async row =>
         {
-            try
+            var needs = false;
+            await RunInGateAsync(gate, async () =>
             {
-                await gate.WaitAsync(cancellationToken);
-                try
+                // 手元だけの読み直しは、行の更新が出している途中の輪を変えない
+                if (fetch || !_busy.Contains(row.FullPath))
                 {
-                    await ReadRepositoryAsync(client, row, fetch, allowPrompt, cancellationToken);
+                    row.IsReadingLocal = true;
                 }
-                finally
+                var status = await ReadLocalAsync(client, row, yieldToUpdate: !fetch, cancellationToken);
+                if (fetch || !_busy.Contains(row.FullPath))
                 {
-                    gate.Release();
+                    row.IsReadingLocal = false;
                 }
-            }
-            finally
+                // 一覧全体の確認では、追跡するリモートのブランチが無い行は出す数が無いので問い合わせない
+                needs = fetch && status is not null && (fetchWithoutUpstream || status.Behind is not null);
+                // 問い合わせない行には、前の確認の失敗を出し続ける
+                if (!needs && status is not null && !_busy.Contains(row.FullPath) && _fetchFailed.Contains(row.FullPath))
+                {
+                    row.ShowProblem(FetchFailedText);
+                }
+            }, cancellationToken);
+            if (!needs)
             {
-                row.IsUpdating = false;
+                Finish(row);
             }
+            return needs;
         }).ToList());
+
+        await Task.WhenAll(targets.Where((_, i) => needsFetch[i]).Select(async row =>
+        {
+            await RunInGateAsync(gate, async () =>
+            {
+                row.IsFetchingRemote = true;
+                await FetchRowAsync(client, row, allowPrompt, cancellationToken);
+                row.IsFetchingRemote = false;
+            }, cancellationToken);
+            Finish(row);
+        }).ToList());
+
+        // 途中で一覧を作り直したときは、今の行へ表示を移す
+        var stale = targets.Where(r => _rowsByNode.GetValueOrDefault(r.Node) != r).ToList();
+        if (stale.Count > 0)
+        {
+            var current = _rowsByNode.Values.DistinctBy(r => r.FullPath).ToDictionary(r => r.FullPath);
+            foreach (var row in stale)
+            {
+                if (current.TryGetValue(row.FullPath, out var now))
+                {
+                    now.CopyFrom(row);
+                    now.IsBusy = _busy.Contains(row.FullPath);
+                }
+            }
+        }
+    }
+
+    /// <summary>同時に動かす数の枠の中で処理する</summary>
+    /// <param name="gate">使う枠</param>
+    /// <param name="action">処理</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>処理の完了を表すタスク</returns>
+    private static async Task RunInGateAsync(SemaphoreSlim gate, Func<Task> action, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     /// <summary>保存内容を初回だけ読み込む</summary>
@@ -343,6 +553,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         {
             var result = await repository.LoadAsync(cancellationToken);
             _settings = result.Value;
+            // パスは大文字と小文字を区別せずに引く
+            var fetchedAt = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (path, at) in _settings.FetchedAt)
+            {
+                fetchedAt[path] = at;
+            }
+            _settings.FetchedAt = fetchedAt;
             Error.Set(result.RecoveryMessage);
             _isLoaded = true;
             ShowFolders();
@@ -353,40 +570,45 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         }
     }
 
-    /// <summary>1 つのリポジトリを読んで確認する</summary>
+    /// <summary>1 つのリポジトリの手元の状態を読む</summary>
     /// <param name="client">git の呼び出し</param>
     /// <param name="row">表示する行</param>
-    /// <param name="fetch">リモートの更新も確認するか</param>
-    /// <param name="allowPrompt">認証の入力画面を出してよいか</param>
+    /// <param name="yieldToUpdate">行の更新が進んでいるなら、表示を変えないか</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
-    /// <returns>読み取りの完了を表すタスク</returns>
-    private async Task ReadRepositoryAsync(GitClient client, GitRow row, bool fetch, bool allowPrompt, CancellationToken cancellationToken)
+    /// <returns>
+    /// 読み取った状態
+    /// 読めなければ null
+    /// </returns>
+    /// <remarks>手元だけの読み直しが確認のあとの新しい表示を古い状態で上書きしないよう、行の更新が進んでいる行は表示を変えない。</remarks>
+    private async Task<GitRepositoryStatus?> ReadLocalAsync(GitClient client, GitRow row, bool yieldToUpdate, CancellationToken cancellationToken)
     {
         var read = await Task.Run(() => client.ReadStatusAsync(row.FullPath, cancellationToken), cancellationToken);
+        var keepDisplay = yieldToUpdate && _busy.Contains(row.FullPath);
         if (read.Status is not { } status)
         {
-            row.ShowProblem(read.Command.IsUnsafeOwner ? "持ち主が違うため読めません (safe.directory)" : "読めませんでした");
-            Log("git status", row, read.Command);
-            return;
-        }
-        row.Show(status);
-
-        // 追跡するリモートのブランチが無ければ、確認しても出す数が無い
-        if (status.Behind is null)
-        {
-            return;
-        }
-
-        if (!fetch)
-        {
-            // 手元だけの読み直しでは、前の確認の失敗を出し続ける
-            if (_fetchFailed.Contains(row.FullPath))
+            if (!keepDisplay)
             {
-                row.ShowProblem(FetchFailedText);
+                row.ShowProblem(read.Command.IsUnsafeOwner ? "持ち主が違うため読めません (safe.directory)" : "読めませんでした");
             }
-            return;
+            Log("git status", row, read.Command);
+            return null;
         }
 
+        if (!keepDisplay)
+        {
+            row.Show(status);
+        }
+        return status;
+    }
+
+    /// <summary>1 つのリポジトリのリモートを確認する</summary>
+    /// <param name="client">git の呼び出し</param>
+    /// <param name="row">表示する行</param>
+    /// <param name="allowPrompt">認証の入力画面を出してよいか</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>確認の完了を表すタスク</returns>
+    private async Task FetchRowAsync(GitClient client, GitRow row, bool allowPrompt, CancellationToken cancellationToken)
+    {
         var fetched = await Task.Run(() => client.FetchAsync(row.FullPath, allowPrompt, cancellationToken), cancellationToken);
         if (!fetched.Succeeded)
         {
@@ -396,6 +618,11 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
             return;
         }
         _fetchFailed.Remove(row.FullPath);
+        var checkedAt = DateTimeOffset.Now;
+        _settings.FetchedAt[row.FullPath] = checkedAt;
+        _hasNewFetchedAt = true;
+        SaveLaterAsync().Forget();
+        row.ShowCheckedAt(checkedAt);
 
         var after = await Task.Run(() => client.ReadStatusAsync(row.FullPath, cancellationToken), cancellationToken);
         if (after.Status is { } latest)
@@ -498,11 +725,33 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
 
         void Create(GitTreeNode node, int level)
         {
-            var row = new GitRow(node, level) { IsExpanded = !_collapsed.Contains(node.Path) };
             // リポジトリでなくなったフォルダに、前のブランチや件数を残さない
-            if (node.IsRepository && previous.TryGetValue(node.Path, out var old) && old.Node.IsRepository)
+            GitRow? old = null;
+            if (node.IsRepository && previous.Remove(node.Path, out var found) && found.Node.IsRepository)
             {
-                row.CopyFrom(old);
+                old = found;
+            }
+            // 段と開閉の印が変わらない行は同じものを使い、途中の確認の輪と結果が出るようにする
+            GitRow row;
+            if (old is not null && old.Level == level && old.HasChildren == (node.Children.Count > 0) && old.FullPath == node.Path)
+            {
+                row = old;
+                row.Reuse(node);
+            }
+            else
+            {
+                row = new GitRow(node, level);
+                if (old is not null)
+                {
+                    row.CopyFrom(old);
+                }
+                // 更新の途中の行は、新しい行でも押せなくする
+                row.IsBusy = _busy.Contains(node.Path);
+            }
+            row.IsExpanded = !_collapsed.Contains(node.Path);
+            if (node.IsRepository && _settings.FetchedAt.TryGetValue(node.Path, out var checkedAt))
+            {
+                row.ShowCheckedAt(checkedAt);
             }
             rows[node] = row;
             foreach (var child in node.Children)
@@ -525,7 +774,12 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <inheritdoc />
     public void Dispose()
     {
+        // 捨てたあとに途中の処理がトークンを読むので、破棄はせず取り消しだけにする
         _disposed.Cancel();
-        _disposed.Dispose();
+        // 待っていた確認の日時を、捨てる前に残す
+        if (_hasNewFetchedAt)
+        {
+            SaveSettingsAsync().Forget();
+        }
     }
 }

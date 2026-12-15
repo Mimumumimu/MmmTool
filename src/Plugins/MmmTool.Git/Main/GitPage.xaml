@@ -26,16 +26,7 @@
                 <FontIcon
                     VerticalAlignment="Center"
                     FontSize="14"
-                    Glyph="{x:Bind Glyph}"
-                    Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
-                <ProgressRing
-                    Width="14"
-                    Height="14"
-                    MinWidth="14"
-                    MinHeight="14"
-                    VerticalAlignment="Center"
-                    IsActive="{x:Bind IsUpdating, Mode=OneWay}"
-                    Visibility="{x:Bind RingVisibility, Mode=OneWay}" />
+                    Glyph="{x:Bind Glyph}" />
                 <TextBlock
                     Grid.Column="1"
                     Margin="0,0,8,0"
@@ -46,16 +37,29 @@
 
         <DataTemplate x:Key="BranchCell" x:DataType="local:GitRow">
             <Grid>
+                <!-- 輪は文字の右に出す。左に出すと、回るたびに左詰めの文字が動く -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
                     Style="{StaticResource CellTextStyle}"
-                    Text="{x:Bind BranchText, Mode=OneWay}"
-                    ToolTipService.ToolTip="{x:Bind BranchText, Mode=OneWay}" />
-                <FontIcon
+                    Text="{x:Bind BranchDisplay, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind BranchDisplay, Mode=OneWay}" />
+                <ProgressRing
                     Grid.Column="1"
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind IsReadingLocal, Mode=OneWay}"
+                    ToolTipService.ToolTip="手元の状態を読み取り中"
+                    Visibility="{x:Bind LocalRingVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="2"
                     Margin="0,0,8,0"
                     VerticalAlignment="Center"
                     FontSize="14"
@@ -89,10 +93,53 @@
         </DataTemplate>
 
         <DataTemplate x:Key="BehindCell" x:DataType="local:GitRow">
-            <TextBlock
-                Opacity="{x:Bind BehindOpacity, Mode=OneWay}"
-                Style="{StaticResource CellTextStyle}"
-                Text="{x:Bind BehindText, Mode=OneWay}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Opacity="{x:Bind BehindDisplayOpacity, Mode=OneWay}"
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind BehindDisplay, Mode=OneWay}" />
+                <ProgressRing
+                    Grid.Column="1"
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind IsFetchingRemote, Mode=OneWay}"
+                    ToolTipService.ToolTip="リモートを確認中 (fetch)"
+                    Visibility="{x:Bind RemoteRingVisibility, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="CheckedCell" x:DataType="local:GitRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind CheckedText, Mode=OneWay}" />
+                <Button
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    Padding="6,3"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="更新 (fetch)"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnUpdateRowClick"
+                    IsEnabled="{x:Bind CanUpdate, Mode=OneWay}"
+                    ToolTipService.ToolTip="更新 (fetch)"
+                    Visibility="{x:Bind UpdateVisibility}">
+                    <FontIcon FontSize="12" Glyph="&#xE72C;" />
+                </Button>
+            </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="CommitCell" x:DataType="local:GitRow">
@@ -129,7 +176,7 @@
                     <Flyout Placement="BottomEdgeAlignedRight">
                         <StackPanel Width="420" Spacing="8">
                             <ScrollViewer MaxHeight="320">
-                            <ItemsControl IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Folders}">
+                            <ItemsControl IsEnabled="{x:Bind ViewModel.CanEditFolders, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Folders}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="x:String">
                                         <Grid Padding="0,2" ColumnSpacing="8">
@@ -155,14 +202,14 @@
                             <Button
                                 Command="{x:Bind ViewModel.AddFolderCommand}"
                                 Content="フォルダを追加"
-                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                                IsEnabled="{x:Bind ViewModel.CanEditFolders, Mode=OneWay}" />
                             <StackPanel
                                 Margin="0,8,0,0"
                                 Spacing="8"
                                 Visibility="{x:Bind ViewModel.HasExcluded, Mode=OneWay}">
                                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="対象外" />
                                 <ScrollViewer MaxHeight="200">
-                                    <ItemsControl IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.ExcludedFolders}">
+                                    <ItemsControl IsEnabled="{x:Bind ViewModel.CanEditFolders, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.ExcludedFolders}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="x:String">
                                                 <Grid Padding="0,2" ColumnSpacing="8">

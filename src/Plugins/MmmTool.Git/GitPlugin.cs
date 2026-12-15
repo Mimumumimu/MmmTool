@@ -8,7 +8,7 @@ using MmmTool.Git.Main;
 namespace MmmTool.Git;
 
 /// <summary>Git 管理の入口</summary>
-/// <remarks>ページと監視フォルダの保存先を登録する</remarks>
+/// <remarks>ページ・起動時の確認・監視フォルダの保存先を登録する</remarks>
 public sealed class GitPlugin : IFeaturePlugin
 {
     /// <inheritdoc />
@@ -19,7 +19,8 @@ public sealed class GitPlugin : IFeaturePlugin
         // 保存先
         services.AddSingleton<IGitSettingsRepository, JsonGitSettingsRepository>();
 
-        services.AddTransient<GitViewModel>();
+        services.AddSingleton<GitViewModelProvider>();
+        services.AddStartupTask<GitStartup>(GitFeature.Key);
         services.AddNavigationPage<GitPage>(GitFeature.DisplayName, "", NavigationArea.Top, GitFeature.Key);
     }
 }

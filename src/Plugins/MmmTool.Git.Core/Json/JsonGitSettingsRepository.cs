@@ -21,6 +21,8 @@ public sealed class JsonGitSettingsRepository(IJsonFileStore store) : IGitSettin
         var settings = result.Value ?? new GitSettings();
         // JSON に null と書かれていたときも、空として扱う
         settings.Folders ??= [];
+        settings.Excluded ??= [];
+        settings.FetchedAt ??= [];
         return new(settings, result.RecoveryMessage);
     }
 
