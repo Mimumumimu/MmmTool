@@ -44,6 +44,12 @@
     <Project Path="src/Plugins/MmmTool.ClipboardTransfer/MmmTool.ClipboardTransfer.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="src/Plugins/MmmTool.Git.Core/MmmTool.Git.Core.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/Plugins/MmmTool.Git/MmmTool.Git.csproj">
+      <Platform Project="x64" />
+    </Project>
     <Project Path="src/Plugins/MmmTool.Links.Core/MmmTool.Links.Core.csproj">
       <Platform Project="x64" />
     </Project>
