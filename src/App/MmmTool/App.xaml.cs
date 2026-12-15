@@ -18,6 +18,7 @@ using MmmTool.Features.Database;
 using MmmTool.Features.Database.Choice;
 using MmmTool.Features.Settings;
 using MmmTool.Features.Users;
+using MmmTool.Git;
 using MmmTool.Links;
 using MmmTool.NotificationChannels;
 using MmmTool.Reminders;
@@ -68,12 +69,13 @@ public partial class App : Application
         services.AddFeaturePlugin<WorkItemsPlugin>(order: 1);
         services.AddFeaturePlugin<MmmTool.Notes.NotesPlugin>(order: 2);
         services.AddFeaturePlugin<CliAssistPlugin>(order: 3);
-        services.AddFeaturePlugin<RemindersPlugin>(order: 4, trayOrder: 2);
-        services.AddFeaturePlugin<MmmTool.Messages.MessagesPlugin>(order: 5);
-        services.AddFeaturePlugin<LinksPlugin>(order: 6, trayOrder: 3);
-        services.AddFeaturePlugin<ClipboardTransferPlugin>(order: 7);
-        services.AddFeaturePlugin<BacklogPlugin>(order: 8);
-        services.AddFeaturePlugin<ToolsPlugin>(order: 9);
+        services.AddFeaturePlugin<GitPlugin>(order: 4);
+        services.AddFeaturePlugin<RemindersPlugin>(order: 5, trayOrder: 2);
+        services.AddFeaturePlugin<MmmTool.Messages.MessagesPlugin>(order: 6);
+        services.AddFeaturePlugin<LinksPlugin>(order: 7, trayOrder: 3);
+        services.AddFeaturePlugin<ClipboardTransferPlugin>(order: 8);
+        services.AddFeaturePlugin<BacklogPlugin>(order: 9);
+        services.AddFeaturePlugin<ToolsPlugin>(order: 10);
 
         // SQL Server への保存。機能が登録した JSON の保存先を、設定が DB のときだけ置き換えるので、機能の登録のあとに呼ぶ
         services.AddSqlServerData();

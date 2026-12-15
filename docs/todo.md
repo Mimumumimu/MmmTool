@@ -17,6 +17,13 @@
   - 閉じている画面を新しく開く経路 (`ReminderWindowService.ShowAsync`)は、`Activate()` だけで前面化していなかった。ここでも `BringToFrontTraced` を呼び、結果をログに書く。
   - 直したら、この経路も `BringToFront` に戻す。画面の `ReminderMainWindow.ShowAsync` の `Activate()` は、`BringToFront` にそろえる。
 
+## 未実装の機能
+
+- Git の機能に、リモートの更新の取り込み (pull)を足す。画面の仕様は [specs/git.md](specs/git.md) にある。
+  - 「最新にする (pull)」ボタンを押したときだけ取り込む
+  - 安全に取り込めるときだけ取り込み、手元のコミットや変更とぶつかるときは、何も変えずに理由を出す
+  - 決めた人: ユーザーが承認
+
 ## そのうち (方向だけ)
 
 - サーバー側のビルド (GitHub Actions)で、タグを付けたら発行からリリースまで自動で行う。ユーザーが試したがっている。リポジトリは公開で、Actions は無料。

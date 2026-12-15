@@ -79,6 +79,7 @@ URL・フォルダー・ファイル・アプリを、階層に整理して、�
 
 - **クリップボード転送**: ファイルを、リモートデスクトップなどでクリップボードを共有している別の PC へ渡します。
 - **Backlog**: Backlog の共有ファイルの一覧を見て、ダウンロードできます。
+- **Git管理**: 指定したフォルダの中の Git リポジトリを並べて、ブランチやコミット忘れ、リモートの更新を、コマンドを打たずに確かめられます。
 - **ツール**: 小さな便利ツールを集めたページです。今は、文字コードになった URL を日本語に戻せます。
 
 ### サーバー保存なら、こんなこともできます
@@ -105,7 +106,7 @@ URL・フォルダー・ファイル・アプリを、階層に整理して、�
 >
 > MmmTool にコード署名が無いため、危険ではないのに危険と判定される誤検知です。`Trojan:Script/Wacatac.B!ml` などと表示されます。Microsoft には、誤検知として報告しています。
 >
-> MmmTool は、利用者が設定した接続先 (データの保存先のサーバーや Backlog など)以外へは通信しません。ソースコードはこのリポジトリで公開しています。
+> MmmTool は、利用者が設定した接続先 (データの保存先のサーバー・Backlog・Git のリモートなど)以外へは通信しません。ソースコードはこのリポジトリで公開しています。
 >
 > 削除されたときは、Windows セキュリティの「ウイルスと脅威の防止」→「保護の履歴」で該当の項目を開き、「操作」から「デバイス上で許可」を選んでから、zip をダウンロードし直してください。
 
@@ -195,6 +196,7 @@ CLI補助の定型コマンドは、`Data/CliCommands.json` で編集できま�
 | `Data/CliQuickMessages.json` | CLI補助の入力欄に出す、よく使う文とグループ。編集画面で保存したときに作成 |
 | `Data/CliFocusTriggers.json` | CLI補助で、ターミナルの出力に出たら知らせる文字列と、ターミナルへフォーカスも移すか。編集画面で保存したときに作成 |
 | `Data/Links.json` | リンクの構成。無ければ空で作成 |
+| `Data/GitSettings.json` | Git管理の監視フォルダと対象外のフォルダ。フォルダを追加したときに作成 |
 | `Data/MmmTool.db` | 作業管理とノートのデータで、SQLite。無ければ最初に使うときに作成。壊れていたら `MmmTool.broken-日時.db` へ名前を変えて残し、作り直す |
 | `Data/Reminders.json` | リマインダー本体 |
 | `Data/ReminderStates.json` | リマインダーの対応状態 |
@@ -379,7 +381,7 @@ git submodule update --remote external/MmmSdk
 
 | フォルダー | 内容 |
 | --- | --- |
-| `src/Plugins/MmmTool.<機能>.Core/` | 機能の、UI に依存しない層で、`net10.0`。保存するデータ・保存先のインターフェース・処理を置き、JSON での保存は `Json/` に置く。機能は `Backlog`・`CliAssist`・`ClipboardTransfer`・`Links`・`Messages`・`Notes`・`Reminders`・`Tools`・`WorkItems` |
+| `src/Plugins/MmmTool.<機能>.Core/` | 機能の、UI に依存しない層で、`net10.0`。保存するデータ・保存先のインターフェース・処理を置き、JSON での保存は `Json/` に置く。機能は `Backlog`・`CliAssist`・`ClipboardTransfer`・`Git`・`Links`・`Messages`・`Notes`・`Reminders`・`Tools`・`WorkItems` |
 | `src/Plugins/MmmTool.<機能>/` | 機能の WinUI 3 ライブラリ。直下に機能の入口 (`<機能>Plugin`)・起動時の準備などのつなぎ、`Main/` に入口の画面、そのほかの画面は 1 画面 1 フォルダー (View・ViewModel・その画面の Windows 依存の処理)にまとめている |
 | `src/App/MmmTool/Features/` | ホストが持つ機能のフォルダー (`Settings/`・`Users/`・`Database/`) |
 | `src/App/MmmTool/Shell/` | 画面の枠。直下に DI への登録とナビゲーションの型、`Main/` にメインウィンドウ・サイドバー (タスクトレイの仕組みは SDK) |
@@ -405,7 +407,7 @@ git submodule update --remote external/MmmSdk
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | 全体構成 (プロジェクト・フォルダー・DI・起動と終了・エラーの扱い)と、その決定の理由 |
 | [docs/build-and-distribution.md](docs/build-and-distribution.md) | ビルドの共通設定・配布 (発行・配布物・ライセンス)と、その決定の理由 |
-| `docs/specs/` | 機能ごとの仕様と実装メモ、決定の理由 (Backlog・CLI補助・クリップボード転送・リンク・メッセージ・MmmBatch・ノート・リマインダー・ツール・トレイとメイン画面・設定・保存・DB・作業管理) |
+| `docs/specs/` | 機能ごとの仕様と実装メモ、決定の理由 (Backlog・CLI補助・クリップボード転送・リンク・メッセージ・MmmBatch・ノート・リマインダー・ツール・Git管理・トレイとメイン画面・設定・保存・DB・作業管理) |
 | [docs/todo.md](docs/todo.md) | 未実装・残りの作業 |
 | `external/MmmSdk/docs/` | 共有部品 (JSON の保存・設定ストア・通知ダイアログ・確認ダイアログ・タスクトレイ・ConPTY・ターミナル・コントロール)の仕様と、構成の決定の理由 |
 

@@ -30,7 +30,7 @@
 | `src/Plugins/MmmToolAdmin.CodeMaster` | `net10.0-windows10.0.19041.0` | 共通設定に並ぶ設定の部品「選択肢」で、コードマスタの名前を編集できる区分を並べる。並べる部品と編集ウィンドウは、`MmmTool.CodeMaster` と共有する。編集できる区分は、プラグインに 1 行ずつ足す |
 | `src/Plugins/MmmToolAdmin.Users` | `net10.0-windows10.0.19041.0` | MmmToolAdmin の機能「ユーザー」で、ユーザーの一覧と、登録用コードの発行のページを持つ |
 | `src/Data/MmmBatch.Data.SqlServer` | `net10.0` | MmmTool には参照させない。MmmBatch が使う DB の実装で、`ReminderSendStatus` と、送る対象を読む問い合わせ、メッセージの通知の状態 `MessageDelivery` の読み出しと更新を持つ |
-| `src/Plugins/MmmTool.<機能>.Core` | `net10.0` (Messages・Notes・Reminders は AnyCPU) | 機能の、UI に依存しない処理 (Entity・Repository・サービス)を持ち、Windows / WinUI を参照しない。Messages・Notes・Reminders の `.Core` は、Web 版の画面側 (ブラウザ)が、判定と上限を共有するために参照するので、AnyCPU にする。参照先の `CodeMaster.Core`・`DayContent.Core`・`NotificationChannels.Core`・`Users.Core`・`MmmSdk.Core` も AnyCPU。機能は Backlog / CliAssist / ClipboardTransfer / Links / Messages / Notes / Reminders / Tools / WorkItems の 9 つ |
+| `src/Plugins/MmmTool.<機能>.Core` | `net10.0` (Messages・Notes・Reminders は AnyCPU) | 機能の、UI に依存しない処理 (Entity・Repository・サービス)を持ち、Windows / WinUI を参照しない。Messages・Notes・Reminders の `.Core` は、Web 版の画面側 (ブラウザ)が、判定と上限を共有するために参照するので、AnyCPU にする。参照先の `CodeMaster.Core`・`DayContent.Core`・`NotificationChannels.Core`・`Users.Core`・`MmmSdk.Core` も AnyCPU。機能は Backlog / CliAssist / ClipboardTransfer / Git / Links / Messages / Notes / Reminders / Tools / WorkItems の 10 個 |
 | `src/Plugins/MmmTool.<機能>` | `net10.0-windows10.0.19041.0`(WinUI 3 のライブラリ) | 機能の画面・ViewModel・DI 登録の入口 (`<機能>Plugin`)・機能が持つ資材 (CLI補助の補助スクリプト) |
 | `src/Users/MmmTool.Users.Core` | `net10.0` | 機能をまたいで共有する、ユーザー。`AppUser`・今のユーザー `CurrentUser`・ログイン名とパスワードからの特定を持つ。画面は持たない。DB の保存先 (`IAppUserRepository`)のインターフェースだけを持ち、実装は `MmmTool.Data.<種類>` |
 | `src/CodeMaster/MmmTool.CodeMaster.Core` | `net10.0` | 機能をまたいで共有する、コードマスタ。番号と名前と数値の組で、選択肢などに使う。コードマスタの 1 件 (`CodeMasterEntry`)・引くための入れ物 (`CodeBook`)・機能番号の台帳 (`CodeFeatures`)と、名前を編集する保存先の口 (`ICodeMasterRepository`)・編集できる区分の登録 (`CodeCategoryEditor`)を持つ。依存は SDK の Core だけ。機能番号は DB の値で、重なると意味が壊れ、ユーザーの Core や MmmBatch の SQL が機能の Core を参照せずに使えるので、各機能の Core に分けずこの台帳に置く。保存先の実装は `MmmTool.Data.<種類>` の表 `CodeMaster` ([specs/database.md](specs/database.md)) |
@@ -158,7 +158,7 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - `AddMmmSdkCore`: JSON の保存・設定ストア・位置保存・パスを開く処理 (先に登録する)
   - `AddMmmSdkWinUI`: 通知ダイアログ・確認ダイアログ・ファイル/フォルダー選択・クリップボード・秘密の保存・読み上げ
 - 機能の並び順は、`AddFeaturePlugin<T>(order: n)` の値 (小さいほど先)で決まる
-  - 値は、作業管理 1 → ノート 2 → CLI補助 3 → リマインダー 4 → メッセージ 5 → リンク 6 → クリップボード転送 7 → Backlog 8 → ツール 9
+  - 値は、作業管理 1 → ノート 2 → CLI補助 3 → Git管理 4 → リマインダー 5 → メッセージ 6 → リンク 7 → クリップボード転送 8 → Backlog 9 → ツール 10
   - サイドバーの項目・設定の「機能」の一覧・設定の部品が、この値の順に並ぶ
   - トレイメニューの項目だけは、別の値 `trayOrder` の順に並ぶ。上から リマインダー → リンク → 終了で、同じ値は登録順。
   - 起動時の準備だけは、順序に依存するものがあるので、登録した順に実行する
@@ -194,9 +194,9 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
       - 理由: `IDatabaseModeChangeHandler` は `MmmTool.Data` にあり、`MmmTool.Data` は全機能の Core を参照するため。プラグインが参照すると、他の機能の Core まで巻き込む。
   - 詳細は [specs/database.md](specs/database.md)
 - 設定ページ: 各機能が `AddSettingsSection<TControl>()` で設定の部品を登録し、設定ページは並び順の値の順に並べるだけ ([specs/settings.md](specs/settings.md))
-- 機能のオン・オフ: オフにできる機能は、CLI補助・ノート・作業管理・メッセージ・クリップボード転送・Backlog・ツール
+- 機能のオン・オフ: オフにできる機能は、CLI補助・ノート・作業管理・メッセージ・クリップボード転送・Backlog・Git管理・ツール
   - `<機能>Plugin.Register` の中で `AddFeature(キー, 表示名, defaultEnabled)` を登録する
-  - `defaultEnabled` は、保存が無い初回起動のオン・オフ。既定はオン。CLI補助・クリップボード転送・Backlog はオフ、作業管理・ノート・メッセージ・ツールはオン。
+  - `defaultEnabled` は、保存が無い初回起動のオン・オフ。既定はオン。CLI補助・クリップボード転送・Backlog はオフ、作業管理・ノート・メッセージ・Git管理・ツールはオン。
   - メッセージは、`availableWhen` で、サーバーモード (DB モード)のときだけ、一覧に出る
   - ページ・起動時の準備・トレイメニュー・設定の部品の登録に、同じキーを渡す
     - キーは、`AddNavigationPage` / `AddStartupTask` / `AddTrayMenuSource` / `AddSettingsSection` の最後の引数

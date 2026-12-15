@@ -82,6 +82,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\Plugins\MmmTool.Git\MmmTool.Git.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.Links\MmmTool.Links.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.WorkItems\MmmTool.WorkItems.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.Backlog\MmmTool.Backlog.csproj" />

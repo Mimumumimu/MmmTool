@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="MmmTool.Git.Main.GitPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MmmTool.Git.Main"
+    xmlns:sdk="using:MmmSdk.WinUI.Controls"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded">
+
+    <Page.Resources>
+        <!-- 表のセル。長い文は省略し、全文はツールチップで出す -->
+        <Style x:Key="CellTextStyle" TargetType="TextBlock">
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+
+        <DataTemplate x:Key="NameCell" x:DataType="local:GitRow">
+            <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind FullPath}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Glyph="{x:Bind Glyph}"
+                    Visibility="{x:Bind IconVisibility, Mode=OneWay}" />
+                <ProgressRing
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind IsUpdating, Mode=OneWay}"
+                    Visibility="{x:Bind RingVisibility, Mode=OneWay}" />
+                <TextBlock
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind Name}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="BranchCell" x:DataType="local:GitRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind BranchText, Mode=OneWay}"
+                    ToolTipService.ToolTip="{x:Bind BranchText, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Glyph="&#xE946;"
+                    ToolTipService.ToolTip="{x:Bind BranchNote, Mode=OneWay}"
+                    Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ChangedCell" x:DataType="local:GitRow">
+            <Grid>
+                <TextBlock
+                    Opacity="{x:Bind ChangedOpacity, Mode=OneWay}"
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind ChangedText, Mode=OneWay}"
+                    Visibility="{x:Bind CountTextVisibility, Mode=OneWay}" />
+                <HyperlinkButton
+                    Padding="8,2"
+                    VerticalAlignment="Center"
+                    Click="OnChangedClick"
+                    Content="{x:Bind ChangedText, Mode=OneWay}"
+                    Visibility="{x:Bind CountButtonVisibility, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="AheadCell" x:DataType="local:GitRow">
+            <TextBlock
+                Opacity="{x:Bind AheadOpacity, Mode=OneWay}"
+                Style="{StaticResource CellTextStyle}"
+                Text="{x:Bind AheadText, Mode=OneWay}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="BehindCell" x:DataType="local:GitRow">
+            <TextBlock
+                Opacity="{x:Bind BehindOpacity, Mode=OneWay}"
+                Style="{StaticResource CellTextStyle}"
+                Text="{x:Bind BehindText, Mode=OneWay}" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="CommitCell" x:DataType="local:GitRow">
+            <TextBlock
+                Style="{StaticResource CellTextStyle}"
+                Text="{x:Bind CommitText, Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind CommitText, Mode=OneWay}" />
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid Padding="24,16,24,24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,12" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Git管理" />
+            <ProgressRing
+                Grid.Column="1"
+                Width="20"
+                Height="20"
+                VerticalAlignment="Center"
+                IsActive="{x:Bind ViewModel.IsFetching, Mode=OneWay}" />
+            <DropDownButton Grid.Column="2" VerticalAlignment="Center" Content="監視フォルダ">
+                <DropDownButton.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="420" Spacing="8">
+                            <ScrollViewer MaxHeight="320">
+                            <ItemsControl IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Folders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Grid Padding="0,2" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Text="{x:Bind}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind}" />
+                                            <Button
+                                                Grid.Column="1"
+                                                Click="OnRemoveFolderClick"
+                                                Content="外す"
+                                                Tag="{x:Bind}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            </ScrollViewer>
+                            <Button
+                                Command="{x:Bind ViewModel.AddFolderCommand}"
+                                Content="フォルダを追加"
+                                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                            <StackPanel
+                                Margin="0,8,0,0"
+                                Spacing="8"
+                                Visibility="{x:Bind ViewModel.HasExcluded, Mode=OneWay}">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="対象外" />
+                                <ScrollViewer MaxHeight="200">
+                                    <ItemsControl IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.ExcludedFolders}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Grid Padding="0,2" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Text="{x:Bind}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        ToolTipService.ToolTip="{x:Bind}" />
+                                                    <Button
+                                                        Grid.Column="1"
+                                                        Click="OnRestoreClick"
+                                                        Content="戻す"
+                                                        Tag="{x:Bind}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <sdk:RefreshButton
+                Grid.Column="3"
+                VerticalAlignment="Center"
+                Command="{x:Bind ViewModel.CheckCommand}"
+                IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                ToolTipService.ToolTip="更新 (fetch)" />
+        </Grid>
+
+        <InfoBar
+            Grid.Row="1"
+            Margin="0,0,0,12"
+            IsOpen="{x:Bind ViewModel.Error.IsOpen, Mode=TwoWay}"
+            Message="{x:Bind ViewModel.Error.Message, Mode=OneWay}"
+            Severity="Error"
+            Visibility="{x:Bind ViewModel.Error.IsOpen, Mode=OneWay}" />
+
+        <Border
+            Grid.Row="2"
+            Padding="1"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <Grid>
+                <sdk:TreeGridView x:Name="TreeGrid" />
+                <StackPanel
+                    Margin="0,64,0,0"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Spacing="12">
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        IsHitTestVisible="False"
+                        Text="{x:Bind ViewModel.EmptyMessage, Mode=OneWay}" />
+                    <Button
+                        HorizontalAlignment="Center"
+                        Command="{x:Bind ViewModel.AddFolderCommand}"
+                        Content="フォルダを追加"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Visibility="{x:Bind ViewModel.HasNoFolders, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

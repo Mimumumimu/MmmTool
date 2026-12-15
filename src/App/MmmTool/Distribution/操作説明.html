@@ -27,6 +27,7 @@
     --c-clip: #0e7490;
     --c-back: #a1264f;
     --c-tool: #8a5a00;
+    --c-git: #b8352b;
     --c-note: #8f3d3d;
     --c-set: #4a5468;
     --c-srv: #566a1f;
@@ -53,6 +54,7 @@
       --c-clip: #5ccbe0;
       --c-back: #f08aa8;
       --c-tool: #e8b860;
+      --c-git: #f4978e;
       --c-note: #e69a9a;
       --c-set: #aab3c5;
       --c-srv: #b8d070;
@@ -210,6 +212,7 @@
     <li><a href="#work" style="--c: var(--c-work)">作業管理</a></li>
     <li><a href="#notes" style="--c: var(--c-note)">ノート</a></li>
     <li><a href="#cli" style="--c: var(--c-cli)">CLI補助</a></li>
+    <li><a href="#git" style="--c: var(--c-git)">Git管理</a></li>
     <li><a href="#reminder" style="--c: var(--c-rem)">リマインダー</a></li>
     <li><a href="#link" style="--c: var(--c-link)">リンク</a></li>
     <li><a href="#clip" style="--c: var(--c-clip)">クリップボード転送</a></li>
@@ -277,6 +280,17 @@
     <li>下の送信欄に指示を書いて、<kbd>Ctrl</kbd>+<kbd>Enter</kbd> で送信する。</li>
   </ol>
   <div class="tip"><strong>ヒント</strong>定型コマンドは <code>Data\CliCommands.json</code> でも直せます。アプリを終了してから直してください。</div>
+</section>
+
+<section id="git" style="--c: var(--c-git)">
+  <h2>Git管理</h2>
+  <p class="lead">指定したフォルダの中の Git リポジトリの状態を、一覧で見ます。PC に Git が必要です。</p>
+  <h3>操作手順</h3>
+  <ol class="steps">
+    <li><span class="ui">監視フォルダ</span> を押し、<span class="ui">フォルダを追加</span> で、リポジトリが入っているフォルダを選ぶ。</li>
+  </ol>
+  <div class="tip">「更新あり」は、ページを開いたときと右上の更新ボタンを押したときに、リモートへ問い合わせて調べます。手元のファイルは変わりません。</div>
+  <div class="tip">一覧に出したくないフォルダは、行を右クリックして <span class="ui">対象外にする</span> を選びます。<span class="ui">監視フォルダ</span> の中の <span class="ui">戻す</span> で、また出ます。</div>
 </section>
 
 <section id="reminder" style="--c: var(--c-rem)">
