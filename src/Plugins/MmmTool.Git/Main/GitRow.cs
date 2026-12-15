@@ -22,7 +22,11 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     }
 
     /// <summary>階層の 1 件</summary>
-    public GitTreeNode Node { get; }
+    public GitTreeNode Node { get; private set; }
+
+    /// <summary>読み直した階層の同じフォルダに付け替える</summary>
+    /// <param name="node">読み直した階層の 1 件</param>
+    public void Reuse(GitTreeNode node) => Node = node;
 
     /// <inheritdoc />
     public int Level { get; }
@@ -43,21 +47,41 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <summary>フォルダかリポジトリかを示すアイコン</summary>
     public string Glyph => Node.IsRepository ? "" : "";
 
-    /// <summary>更新の途中か</summary>
-    /// <remarks>順番を待つ間も true</remarks>
+    /// <summary>更新の順番待ちか途中か</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RingVisibility), nameof(IconVisibility))]
-    public partial bool IsUpdating { get; set; }
+    [NotifyPropertyChangedFor(nameof(CanUpdate))]
+    public partial bool IsBusy { get; set; }
 
-    /// <summary>回る輪の表示</summary>
-    public Visibility RingVisibility => IsUpdating ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>この行の更新を始められるか</summary>
+    public bool CanUpdate => !IsBusy;
 
-    /// <summary>アイコンの表示</summary>
-    public Visibility IconVisibility => IsUpdating ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>行の更新ボタンの表示</summary>
+    /// <remarks>下にリポジトリが無い行には出さない</remarks>
+    public Visibility UpdateVisibility => Node.IsRepository || HasChildren ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>手元の状態を読んでいる途中か</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LocalRingVisibility), nameof(BranchDisplay))]
+    public partial bool IsReadingLocal { get; set; }
+
+    /// <summary>手元の読み取りの輪の表示</summary>
+    public Visibility LocalRingVisibility => IsReadingLocal ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>リモートを確認している途中か</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoteRingVisibility), nameof(BehindDisplay), nameof(BehindDisplayOpacity))]
+    public partial bool IsFetchingRemote { get; set; }
+
+    /// <summary>リモートの確認の輪の表示</summary>
+    public Visibility RemoteRingVisibility => IsFetchingRemote ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>今のブランチの表示</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BranchDisplay))]
     public partial string BranchText { get; private set; } = "";
+
+    /// <summary>今のブランチの欄に出す文字</summary>
+    public string BranchDisplay => IsReadingLocal && BranchText.Length == 0 ? "読み取り中" : BranchText;
 
     /// <summary>ブランチにいないときの説明</summary>
     /// <remarks>ブランチにいるときは空文字</remarks>
@@ -93,11 +117,23 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
 
     /// <summary>更新ありの表示</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BehindDisplay))]
     public partial string BehindText { get; private set; } = "";
 
     /// <summary>更新ありの欄の濃さ</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BehindDisplayOpacity))]
     public partial double BehindOpacity { get; private set; } = 1;
+
+    /// <summary>更新ありの欄に出す文字</summary>
+    public string BehindDisplay => IsFetchingRemote ? "確認中" : BehindText;
+
+    /// <summary>更新ありの欄に出す文字の濃さ</summary>
+    public double BehindDisplayOpacity => IsFetchingRemote ? 1 : BehindOpacity;
+
+    /// <summary>最終確認の表示</summary>
+    [ObservableProperty]
+    public partial string CheckedText { get; private set; } = "";
 
     /// <summary>最後のコミットの表示</summary>
     /// <remarks>読めなかったときと確認できなかったときは理由を出す</remarks>
@@ -125,7 +161,12 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
         (ChangedText, ChangedOpacity) = (old.ChangedText, old.ChangedOpacity);
         (AheadText, AheadOpacity) = (old.AheadText, old.AheadOpacity);
         (BehindText, BehindOpacity) = (old.BehindText, old.BehindOpacity);
+        CheckedText = old.CheckedText;
     }
+
+    /// <summary>リモートの確認が成功した日時を出す</summary>
+    /// <param name="at">日時</param>
+    public void ShowCheckedAt(DateTimeOffset at) => CheckedText = $"{at.ToLocalTime():M/d HH:mm}";
 
     /// <summary>失敗の理由を出す</summary>
     /// <param name="message">理由</param>

@@ -18,10 +18,10 @@ public sealed partial class GitPage : Page
     private InputActivationListener? _activation;
 
     /// <summary>ページを作る</summary>
-    /// <param name="viewModel">ページの ViewModel</param>
-    public GitPage(GitViewModel viewModel)
+    /// <param name="provider">ViewModel の持ち主</param>
+    public GitPage(GitViewModelProvider provider)
     {
-        ViewModel = viewModel;
+        ViewModel = provider.ViewModel;
         InitializeComponent();
 
         TreeGrid.Columns.Add(Column("Name", "リポジトリ", 280, "NameCell", frozen: true, tree: true));
@@ -29,6 +29,7 @@ public sealed partial class GitPage : Page
         TreeGrid.Columns.Add(Column("Changed", "未コミット (commit)", 140, "ChangedCell"));
         TreeGrid.Columns.Add(Column("Ahead", "未送信 (push)", 120, "AheadCell"));
         TreeGrid.Columns.Add(Column("Behind", "更新あり (fetch)", 130, "BehindCell"));
+        TreeGrid.Columns.Add(Column("Checked", "最終確認 (fetch)", 150, "CheckedCell"));
         TreeGrid.Columns.Add(Column("Commit", "最後のコミット", 360, "CommitCell"));
         TreeGrid.RefreshColumns();
         TreeGrid.ItemsSource = ViewModel.Rows;
@@ -61,7 +62,18 @@ public sealed partial class GitPage : Page
             CellTemplate = (DataTemplate)Resources[templateKey],
         };
 
-    /// <summary>ページを開くたびに読み直す</summary>
+    /// <summary>行の更新ボタンでその行を確認する</summary>
+    /// <param name="sender">更新ボタン</param>
+    /// <param name="e">イベントの内容</param>
+    private void OnUpdateRowClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement button && TreeGridView.GetRow(button) is GitRow row)
+        {
+            ViewModel.UpdateAsync(row).Forget();
+        }
+    }
+
+    /// <summary>ページを表示したときに読み込む</summary>
     /// <param name="sender">ページ</param>
     /// <param name="e">イベントの内容</param>
     /// <remarks>表示している間はウィンドウに戻ったかを見張る</remarks>
@@ -212,7 +224,11 @@ public sealed partial class GitPage : Page
             return;
         }
 
-        var exclude = new MenuFlyoutItem { Text = "対象外にする", IsEnabled = row.Level > 0 && ViewModel.IsIdle };
+        var update = new MenuFlyoutItem { Text = "更新 (fetch)", IsEnabled = row.CanUpdate && row.UpdateVisibility == Visibility.Visible };
+        update.Click += (_, _) => ViewModel.UpdateAsync(row).Forget();
+        menu.Items.Add(update);
+
+        var exclude = new MenuFlyoutItem { Text = "対象外にする", IsEnabled = row.Level > 0 && ViewModel.CanEditFolders };
         exclude.Click += (_, _) => ViewModel.ExcludeAsync(row).Forget();
         menu.Items.Add(exclude);
     }
