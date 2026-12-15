@@ -4,7 +4,6 @@ using MmmSdk.Core.Components.Hosting;
 using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
 using Windows.Foundation;
-using Windows.Graphics;
 
 namespace MmmTool.NotificationChannels.ChannelList;
 

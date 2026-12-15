@@ -9,7 +9,6 @@ using MmmSdk.Core.Components.WindowPositions;
 using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
 using MmmTool.Reminders.Core;
-using Windows.Graphics;
 
 namespace MmmTool.Reminders.Main;
 

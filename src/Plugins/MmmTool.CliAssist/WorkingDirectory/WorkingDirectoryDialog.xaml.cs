@@ -26,15 +26,19 @@ public sealed partial class WorkingDirectoryDialog : ContentDialog
     /// <param name="title">ダイアログのタイトル</param>
     /// <param name="primaryButtonText">決定ボタンの文言</param>
     /// <param name="openDirectories">ほかのタブが開いているフォルダ (選べないようにする)</param>
+    /// <param name="currentDirectory">
+    /// 入力欄に最初に入れる、今のフォルダ。
+    /// null なら最後に移動したフォルダ。
+    /// </param>
     /// <returns>
     /// 選ばれたフォルダ
     /// キャンセルなら null
     /// </returns>
-    public async Task<string?> PickAsync(string title, string primaryButtonText, IReadOnlyList<string> openDirectories)
+    public async Task<string?> PickAsync(string title, string primaryButtonText, IReadOnlyList<string> openDirectories, string? currentDirectory)
     {
         Title = title;
         PrimaryButtonText = primaryButtonText;
-        ViewModel.Initialize(openDirectories);
+        ViewModel.Initialize(openDirectories, currentDirectory);
         _confirmedByDoubleTap = false;
 
         var result = await ShowAsync();

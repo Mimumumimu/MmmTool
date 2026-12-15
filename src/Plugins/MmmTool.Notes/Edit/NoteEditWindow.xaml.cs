@@ -12,7 +12,6 @@ using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
 using MmmTool.Notes.Core;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace MmmTool.Notes.Edit;
 

@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using MmmSdk.Core.Components.Hosting;
 using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
-using Windows.Graphics;
 
 namespace MmmTool.Reminders.List;
 

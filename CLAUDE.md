@@ -170,8 +170,10 @@ C# + WinUI 3 のデスクトップアプリ。作業管理・ノート・リマ�
   - コードを `src/` に移す前の古い場所 (`MmmTool/bin/Release/publish/MmmTool_local/`)に `MmmTool_local` が残っているクローンもある。古い `MmmTool/` フォルダ (`bin` / `obj` だけ残ったもの)を消す前に、その中に `MmmTool_local` が無いことを確かめる。
 - **プロセスを名前だけで止めない**。`MmmTool_local` の `MmmTool.exe` も同じ名前なので、ユーザーが普段使いしているアプリまで終了してしまう。
   - 禁止する例: `Stop-Process -Name MmmTool`・`taskkill /IM MmmTool.exe` など
-  - 止めるのは、自分が起動したデバッグ版だけ。起動時に `Start-Process -PassThru` で PID を覚え、その PID を止める。
-  - PID が分からないときは、`Get-Process` の `Path` が `MmmTool_local` を含まないものだけを止める。判断がつかないときは、止めずにユーザーに閉じてもらう。
+  - 止めてよいのは、`src/App/MmmTool/bin/Debug/` の下の exe だけ。ユーザーが起動したものも、聞かずに終了してよい。
+    - 決めた人: ユーザーの指示
+  - 自分で起動するときは、`Start-Process -PassThru` で PID を覚え、その PID を止める。
+  - PID が分からないときは、`Get-Process` の `Path` が `src\App\MmmTool\bin\Debug\` の下のものだけを、PID を指定して止める。`Path` が読めないものは、止めずにユーザーに閉じてもらう。
 
 ## DB の決まり
 

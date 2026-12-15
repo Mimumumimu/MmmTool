@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using MmmSdk.Core.Components.Hosting;
 using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
-using Windows.Graphics;
 
 namespace MmmTool.WorkItems.Report;
 
