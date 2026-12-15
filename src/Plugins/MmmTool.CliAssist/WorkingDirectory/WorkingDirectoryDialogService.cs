@@ -13,10 +13,10 @@ namespace MmmTool.CliAssist.WorkingDirectory;
 public sealed class WorkingDirectoryDialogService(IServiceProvider services, IDialogHost dialogs) : IWorkingDirectoryDialogService
 {
     /// <inheritdoc />
-    public Task<string?> ShowAsync(string title, string primaryButtonText, IReadOnlyList<string> openDirectories)
+    public Task<string?> ShowAsync(string title, string primaryButtonText, IReadOnlyList<string> openDirectories, string? currentDirectory)
     {
         var dialog = services.GetRequiredService<WorkingDirectoryDialog>();
         dialogs.Attach(dialog);
-        return dialog.PickAsync(title, primaryButtonText, openDirectories);
+        return dialog.PickAsync(title, primaryButtonText, openDirectories, currentDirectory);
     }
 }

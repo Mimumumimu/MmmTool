@@ -209,7 +209,7 @@ public sealed partial class CliAssistViewModel : ObservableObject
     [RelayCommand]
     private async Task AddSessionAsync()
     {
-        if (await _workingDirectoryDialog.ShowAsync("新しいタブ", "開く", DirectoriesOpenInOthers(null)) is not { } directory)
+        if (await _workingDirectoryDialog.ShowAsync("新しいタブ", "開く", DirectoriesOpenInOthers(null), currentDirectory: null) is not { } directory)
         {
             return;
         }
@@ -470,7 +470,7 @@ public sealed partial class CliAssistViewModel : ObservableObject
     /// <remarks>ほかのタブが開いているフォルダはダイアログで断る</remarks>
     private async Task ChangeWorkingDirectoryAsync(CliSessionViewModel session)
     {
-        if (await _workingDirectoryDialog.ShowAsync("作業ディレクトリ変更", "変更", DirectoriesOpenInOthers(session)) is not { } directory)
+        if (await _workingDirectoryDialog.ShowAsync("作業ディレクトリ変更", "変更", DirectoriesOpenInOthers(session), session.WorkingDirectory) is not { } directory)
         {
             return;
         }

@@ -5,7 +5,6 @@ using MmmSdk.Core.Components.Hosting;
 using MmmSdk.Core.Utilities;
 using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
-using Windows.Graphics;
 using Windows.System;
 
 namespace MmmTool.WorkItems.ProjectManager;

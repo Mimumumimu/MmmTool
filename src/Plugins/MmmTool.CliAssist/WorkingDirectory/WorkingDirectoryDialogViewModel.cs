@@ -147,9 +147,13 @@ public sealed partial class WorkingDirectoryDialogViewModel : ObservableObject
         NotFound,
     }
 
-    /// <summary>履歴と最後のディレクトリを読み込んで、表示を初期化する</summary>
+    /// <summary>ダイアログの表示を初期化する</summary>
     /// <param name="openDirectories">ほかのタブが開いているフォルダ (選べないようにする)</param>
-    public void Initialize(IReadOnlyList<string> openDirectories)
+    /// <param name="currentDirectory">
+    /// 入力欄に最初に入れる、今のフォルダ。
+    /// null なら最後に移動したフォルダ。
+    /// </param>
+    public void Initialize(IReadOnlyList<string> openDirectories, string? currentDirectory)
     {
         _openDirectories = openDirectories;
         Directories.Clear();
@@ -157,10 +161,11 @@ public sealed partial class WorkingDirectoryDialogViewModel : ObservableObject
         {
             Directories.Add(directory);
         }
-        // 最後のフォルダは、ほかのタブが開いていると選べないので、そのときは空で始める
-        DirectoryPath = _settings.LastDirectory is { } last && !_openDirectories.Any(directory => SessionDirectory.IsSame(directory, last))
-            ? last
-            : string.Empty;
+        // 今のフォルダが無いとき (新しいタブ)は最後のフォルダにする。ほかのタブが開いていると選べないので、そのときは空で始める
+        DirectoryPath = currentDirectory
+            ?? (_settings.LastDirectory is { } last && !_openDirectories.Any(directory => SessionDirectory.IsSame(directory, last))
+                ? last
+                : string.Empty);
         Error.Clear();
     }
 
