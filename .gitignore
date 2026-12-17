@@ -189,6 +189,7 @@ publish/
 !src/App/MmmTool/Properties/PublishProfiles/win-x64.pubxml
 !src/App/MmmBatch/Properties/PublishProfiles/win-x64.pubxml
 !src/App/MmmToolWeb/Server/Properties/PublishProfiles/win-x64.pubxml
+!src/App/MmmToolAdmin/Properties/PublishProfiles/win-x64.pubxml
 *.publishproj
 
 # Microsoft Azure Web App publish settings. Comment the next line if you want to
