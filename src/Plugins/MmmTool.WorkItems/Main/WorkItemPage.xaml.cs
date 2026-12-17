@@ -345,7 +345,7 @@ public sealed partial class WorkItemPage : Page
                 "Planned" => Math.Max(HeaderWidth(column), TextWidth("時間 (H)", Microsoft.UI.Text.FontWeights.Normal) + 24),
                 "Completed" => Math.Max(HeaderWidth(column), TextWidth("2026/10/10", Microsoft.UI.Text.FontWeights.Normal) + 24),
                 "ActualTotal" => Math.Max(HeaderWidth(column), TextWidth("0000.00", Microsoft.UI.Text.FontWeights.Normal) + 24),
-                "Link" => Math.Max(HeaderWidth(column), TextWidth("リンク", Microsoft.UI.Text.FontWeights.Normal) + 24),
+                "Link" => Math.Max(HeaderWidth(column), WidestWidth(rows.Select(r => r.LinkText)) + 24),
                 "Status" => Math.Max(HeaderWidth(column), WidestWidth(rows.Select(r => r.StatusText)) + 24),
                 "Progress" => Math.Max(HeaderWidth(column), WidestWidth(rows.Select(r => r.ProgressCellText)) + 24),
                 "ActualDay" => Math.Max(HeaderWidth(column), TextWidth("時間 (H)", Microsoft.UI.Text.FontWeights.Normal) + 24),
@@ -676,7 +676,7 @@ public sealed partial class WorkItemPage : Page
 
         if (e.ColumnKey == "Link")
         {
-            ViewModel.OpenLinkAsync(row).Forget();
+            OpenLinks(row, e.Cell);
             return;
         }
 
@@ -715,50 +715,33 @@ public sealed partial class WorkItemPage : Page
         menu.ShowAt(cell, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
     }
 
-    /// <summary>リンクの入力欄を指定の場所の下に出す</summary>
+    /// <summary>行のリンクを開く</summary>
     /// <param name="row">行</param>
-    /// <param name="target">入力欄を出す場所の要素</param>
+    /// <param name="cell">リンクのセル</param>
     /// <remarks>
-    /// Enter か、入力欄を閉じたときに確定する。
-    /// Esc は元のリンクのまま閉じて、保存しない。
-    /// 空にして確定するとリンクを消す。
+    /// 1 件はそのまま開く
+    /// 2 件以上は名前の一覧をセルの下に出して選ぶ
     /// </remarks>
-    private void ShowLinkEditor(WorkItemRow row, FrameworkElement target)
+    private void OpenLinks(WorkItemRow row, FrameworkElement cell)
     {
-        var box = new TextBox
+        if (row.Links.Count <= 1)
         {
-            Width = 360,
-            MaxLength = WorkItemLimits.LinkMaxLength,
-            Text = row.Link,
-            PlaceholderText = "URL・フォルダ・ファイルのパス",
-            IsSpellCheckEnabled = false,
-            InputScope = new InputScope { Names = { new InputScopeName { NameValue = InputScopeNameValue.Url } } },
-        };
-        var flyout = new Flyout { Content = box, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var cancelled = false;
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key is VirtualKey.Enter or VirtualKey.Escape)
+            if (row.Links.Count == 1)
             {
-                e.Handled = true;
-                cancelled = e.Key == VirtualKey.Escape;
-                flyout.Hide();
+                ViewModel.OpenLinkAsync(row.Links[0]).Forget();
             }
-        };
-        flyout.Opened += (_, _) =>
+            return;
+        }
+
+        var menu = new MenuFlyout();
+        foreach (var link in row.Links)
         {
-            box.Focus(FocusState.Programmatic);
-            box.SelectAll();
-        };
-        flyout.Closed += (_, _) =>
-        {
-            if (!cancelled)
-            {
-                ViewModel.CommitLinkAsync(row, box.Text).Forget();
-            }
-        };
-        // メニューの項目を押した処理の途中で別の入れ物を開くと、そのクリックの続きとして扱われて閉じるので、処理が済んでから開く
-        DispatcherQueue.TryEnqueue(() => flyout.ShowAt(target));
+            var item = new MenuFlyoutItem { Text = link.DisplayName, MaxWidth = 480 };
+            ToolTipService.SetToolTip(item, link.Path);
+            item.Click += (_, _) => ViewModel.OpenLinkAsync(link).Forget();
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(cell, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
     }
 
     /// <summary>自動入力の入力枠を指定の場所の下に出す</summary>
@@ -880,23 +863,16 @@ public sealed partial class WorkItemPage : Page
         }
 
         // 「リンクを編集…」は、行のどこを右クリックしても出す (案件・グループ・作業とも)
-        // 入力欄は、リンクのセルの下に出す (行の左端の下に出ると、視線が離れる)
-        var onLinkCell = TreeGrid.ContextColumnKey == "Link" && TreeGrid.ContextCell is not null;
-        var linkTarget = onLinkCell ? TreeGrid.ContextCell : TreeGrid.FindCell(row, "Link");
-        if (linkTarget is not null)
+        // リンクの列を出していないときは、付けても見えないので出さない
+        if (TreeGrid.FindCell(row, "Link") is not null)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
             AddItem(menu, "リンクを編集…", () =>
             {
-                ShowLinkEditor(row, linkTarget);
+                // メニューの項目を押した処理の途中でダイアログを開くと、メニューが閉じる処理と重なるので、処理が済んでから開く
+                DispatcherQueue.TryEnqueue(() => ViewModel.EditLinksAsync(row).Forget());
                 return Task.CompletedTask;
             }, !row.IsLocked);
-
-            // 「リンクをクリア」は、リンクのセルを右クリックしたときだけ出す
-            if (onLinkCell)
-            {
-                AddItem(menu, "リンクをクリア", () => ViewModel.CommitLinkAsync(row, ""), row.HasLink && !row.IsLocked);
-            }
         }
 
         // 自動入力の設定の入力枠は、名前のセルの下に出す。続けて、定例の会議など、報告しない作業に付ける印を、サブメニューに置く (印は名前のセルに出す)

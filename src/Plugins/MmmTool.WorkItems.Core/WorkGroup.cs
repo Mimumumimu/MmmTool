@@ -24,10 +24,6 @@ public sealed record WorkGroup
     /// <summary>名前</summary>
     public string Name { get; init; } = "";
 
-    /// <summary>リンク</summary>
-    /// <remarks>URL・フォルダ・ファイルのパスで、無いときは空文字。</remarks>
-    public string Link { get; init; } = "";
-
     /// <summary>備考</summary>
     public string Note { get; init; } = "";
 

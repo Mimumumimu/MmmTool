@@ -11,13 +11,18 @@ namespace MmmTool.WorkItems.Core;
 /// 全員分で、指定した日だけか、すべての日か。
 /// </param>
 /// <param name="Codes">更新されたコードマスタの件 (論理削除された件も含む)</param>
+/// <param name="Links">
+/// リンクが変わった行ごとの、今のリンクの全部。
+/// 全部外れた行は空の一覧。
+/// </param>
 /// <remarks>論理削除された行も含む</remarks>
 public sealed record WorkChanges(
     IReadOnlyList<WorkProject> Projects,
     IReadOnlyList<WorkGroup> Groups,
     IReadOnlyList<WorkItem> Items,
     IReadOnlyList<WorkRecord> Records,
-    IReadOnlyList<CodeMasterEntry> Codes)
+    IReadOnlyList<CodeMasterEntry> Codes,
+    IReadOnlyList<WorkOwnerLinks> Links)
 {
     /// <summary>届いた行のうち、いちばん新しい更新日時で、次の基準の時刻にする</summary>
     /// <remarks>1 行も無ければ null</remarks>
@@ -28,5 +33,6 @@ public sealed record WorkChanges(
         Items.Select(r => (DateTimeOffset?)r.UpdatedAt).Max(),
         Records.Select(r => (DateTimeOffset?)r.UpdatedAt).Max(),
         Codes.Select(r => (DateTimeOffset?)r.UpdatedAt).Max(),
+        Links.Select(r => (DateTimeOffset?)r.UpdatedAt).Max(),
     }.Max();
 }

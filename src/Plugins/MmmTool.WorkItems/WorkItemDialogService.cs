@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using MmmSdk.WinUI.Components.Dialogs;
+using MmmTool.WorkItems.Core;
+using MmmTool.WorkItems.LinkEdit;
 using MmmTool.WorkItems.Move;
 using MmmTool.WorkItems.ProjectManager;
 using MmmTool.WorkItems.Report;
@@ -26,6 +28,14 @@ public sealed class WorkItemDialogService(IServiceProvider services, IServiceSco
         var dialog = services.GetRequiredService<MoveDialog>();
         dialogs.Attach(dialog);
         return dialog.PickAsync(destinations);
+    }
+
+    /// <inheritdoc />
+    public Task EditLinksAsync(string rowName, IReadOnlyList<WorkLink> links, Func<IReadOnlyList<WorkLink>, Task<string?>> save)
+    {
+        var dialog = services.GetRequiredService<LinkEditDialog>();
+        dialogs.Attach(dialog);
+        return dialog.EditAsync(rowName, links, save);
     }
 
     /// <inheritdoc />

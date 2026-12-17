@@ -88,15 +88,25 @@ public sealed partial class WorkItemRow(WorkKey key) : ObservableObject, IProjec
     [ObservableProperty]
     public partial string Name { get; private set; } = "";
 
-    /// <summary>リンク</summary>
-    /// <remarks>URL・フォルダ・ファイルのパスで、無いときは空。</remarks>
+    /// <summary>並びの順のリンク</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLink))]
-    public partial string Link { get; private set; } = "";
+    [NotifyPropertyChangedFor(nameof(HasLink), nameof(LinkText), nameof(LinkToolTip))]
+    public partial IReadOnlyList<WorkLink> Links { get; private set; } = [];
 
     /// <summary>リンクがあるか</summary>
-    /// <remarks>表のセルに「リンク」の文字を出すか</remarks>
-    public bool HasLink => Link.Length > 0;
+    /// <remarks>表のセルにリンクの文字を出すか</remarks>
+    public bool HasLink => Links.Count > 0;
+
+    /// <summary>セルに出す文字</summary>
+    /// <remarks>2 件以上は件数を付ける</remarks>
+    public string LinkText => Links.Count > 1 ? $"リンク ({Links.Count})" : "リンク";
+
+    /// <summary>セルをポイントしたときに出す文字</summary>
+    /// <remarks>
+    /// 1 件はパス
+    /// 2 件以上は表示名 (無ければパス)を 1 行に 1 件
+    /// </remarks>
+    public string LinkToolTip => Links.Count == 1 ? Links[0].Path : string.Join('\n', Links.Select(link => link.DisplayName));
 
     /// <summary>作業報告のどの部分から外すか</summary>
     /// <remarks>作業のみ</remarks>
@@ -334,7 +344,7 @@ public sealed partial class WorkItemRow(WorkKey key) : ObservableObject, IProjec
         HasChildren = hasChildren;
         IsExpanded = isExpanded;
         Name = node.Name;
-        Link = node.Link;
+        Links = node.Links;
         Note = node.Note;
         Choices = choices;
         StartText = FormatDate(summary.StartDate);

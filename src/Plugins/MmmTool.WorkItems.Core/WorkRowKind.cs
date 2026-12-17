@@ -5,6 +5,7 @@ namespace MmmTool.WorkItems.Core;
 /// 作ったときに決め、あとから変えない。
 /// 理由は docs/specs/work-items.md にある。
 /// 案件・グループ・作業は別の表に持つので、番号は種類ごとに別の連番。
+/// この値は <c>WorkAttribute.OwnerKind</c> に保存するので、一度使った番号は変えない。
 /// </remarks>
 public enum WorkRowKind
 {

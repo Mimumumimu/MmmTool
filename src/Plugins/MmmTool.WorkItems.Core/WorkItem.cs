@@ -34,10 +34,6 @@ public sealed record WorkItem
     /// </remarks>
     public int AssigneeUserId { get; init; }
 
-    /// <summary>リンク</summary>
-    /// <remarks>URL・フォルダ・ファイルのパスで、無いときは空文字。</remarks>
-    public string Link { get; init; } = "";
-
     /// <summary>作業報告のどの部分から外すか</summary>
     /// <remarks>
     /// 定例の会議など、報告に書かない作業に付ける。

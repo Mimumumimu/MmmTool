@@ -40,7 +40,8 @@ public static class WorkReportSplitter
                 [.. all.Content.Projects.Where(project => projectIds.Contains(project.Id))],
                 [.. all.Content.Groups.Where(group => projectIds.Contains(group.ProjectId))],
                 items,
-                all.Content.Codes);
+                all.Content.Codes,
+                all.Content.Links);
             result[userId] = new WorkReportData(content, [.. recordsByUser[userId]], [.. notesByUser[userId]]);
         }
         return result;
