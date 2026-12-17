@@ -20,25 +20,27 @@
 | `src/Plugins/MmmToolWeb.WorkItems` | `net10.0` (ASP.NET Core) | 作業管理の Web 版のサーバー側。画面と API は持たず、ノートの画面に作業報告を出すための提供元 `WorkReportDayContentSource` を登録するだけ。読みは、MmmTool と同じ `MmmTool.WorkItems.Core` と `MmmTool.Data.SqlServer` を使う |
 | `src/Plugins/MmmToolWeb.Messages` / `src/Plugins/MmmToolWeb.Messages.Client` | `net10.0` (ASP.NET Core) / `net10.0` (Razor クラスライブラリ・AnyCPU) | メッセージの Web 版のサーバー側の API と、ブラウザ側の画面・API の型。宛先の読み出しと依頼の保存は、MmmTool と同じ `MmmTool.Messages.Core` と `MmmTool.Data.SqlServer` を使う。外部へ送る処理は無い |
 | `src/Auth/MmmToolWeb.Auth.Core` / `src/Data/MmmToolWeb.Data.SqlServer` | `net10.0` | MmmTool は参照しない。Web 版のパスキーの手続き (画面に依存しない) / Web 版の認証用の表の保存 (SQL Server だけ) |
-| `src/App/MmmBatch` | `net10.0-windows10.0.19041.0`(WinUI 3) | サーバーで動かし続けるバッチ処理のホストで、別のソリューション `MmmBatch.slnx` にある。リマインダーとメッセージの送信 (ntfy・Discord・Web 版通知)を持つ。仕様は [specs/mmmbatch.md](specs/mmmbatch.md) |
+| `src/App/MmmBatch` | `net10.0-windows10.0.19041.0`(WinUI 3) | サーバーで動かし続けるバッチ処理のホストで、別のソリューション `MmmBatch.slnx` にある。リマインダー・メッセージ・ノートの送信 (ntfy・Discord・Web 版通知)を持つ。仕様は [specs/mmmbatch.md](specs/mmmbatch.md) |
 | `src/Plugins/MmmBatch.Sending.Core` / `src/Plugins/MmmBatch.Sending` | `net10.0` / `net10.0-windows10.0.19041.0` | MmmBatch の、機能に共通の部分で、送る口・ntfy / Discord・送信のログ・仕事を動かす監視 `BatchMonitor`・仕事の口 `IBatchJob`・通知の窓口と、機能に共通の画面の部品を持つ。**外部へ送る処理は、MmmBatch のプロジェクトだけに置く** (MmmTool は参照しない) |
 | `src/Plugins/MmmBatch.ReminderSending(.Core)` / `src/Plugins/MmmBatch.MessageSending(.Core)` / `src/Plugins/MmmBatch.NoteSending(.Core)` | `net10.0` / `net10.0-windows10.0.19041.0` | MmmBatch の機能 (バッチ処理)ごとのプラグイン。定期の仕事・ページ (サイドバーの項目)・DI 登録の入口を持つ。ホストは機能の名前を持たないので、機能が増えたら、このプラグインを足す。`MmmTool.Reminders.Core`・`MmmTool.Messages.Core`・`MmmTool.Notes.Core`・`MmmTool.NotificationChannels.Core` の型は使うが、`MmmTool.Reminders` などの画面は参照しない。機能のプラグインどうしは参照しない |
-| `src/App/MmmToolAdmin` | `net10.0-windows10.0.19041.0`(WinUI 3) | サーバーモードの管理ツールのホストで、別のソリューション `MmmToolAdmin.slnx` にある。いまは機能を持たない雛形で、機能は `AddFeaturePlugin` の 1 行で足す。仕様は [specs/mmmtooladmin.md](specs/mmmtooladmin.md) |
+| `src/App/MmmToolAdmin` | `net10.0-windows10.0.19041.0`(WinUI 3) | サーバーモードの管理ツールのホストで、別のソリューション `MmmToolAdmin.slnx` にある。機能は、ユーザー・共通設定・選択肢 (コードマスタ)の 3 つで、`AddFeaturePlugin` の 1 行で足す。仕様は [specs/mmmtooladmin.md](specs/mmmtooladmin.md) |
 | `src/Data/MmmTool.Data.SqlServer.WinUI` | `net10.0-windows10.0.19041.0`(WinUI 3 のライブラリ) | DB の接続の入力欄 (`DatabaseConnectionForm` と ViewModel)と、接続の設定画面を開く口 `IConnectionSettingsDialogService`・登録 `AddConnectionSettingsDialog`・DB を読む画面の ViewModel の基底 `DatabaseViewModelBase`・読み込みの失敗の帯 `ConnectionErrorBar` を持ち、MmmTool・MmmBatch・MmmToolAdmin で共有する (入力欄は SQL Server の接続に依存するので、`MmmTool.Data.SqlServer` の隣に置く) |
 | `src/Data/MmmToolAdmin.Data.SqlServer` | `net10.0` | MmmToolAdmin の DB の登録の入口 `AddMmmToolAdminSqlServer`。ログインとパスワードの保存名は MmmTool と同じにして、ユーザーと登録用コードの保存先を登録する |
 | `src/Plugins/MmmToolAdmin.CommonSettings` | `net10.0-windows10.0.19041.0` | MmmToolAdmin の機能「共通設定」で、各機能が登録した設定の部品を並べるページを持つ。個々の部品を知らない |
 | `src/Plugins/MmmToolAdmin.CodeMaster` | `net10.0-windows10.0.19041.0` | 共通設定に並ぶ設定の部品「選択肢」で、コードマスタの名前を編集できる区分を並べる。並べる部品と編集ウィンドウは、`MmmTool.CodeMaster` と共有する。編集できる区分は、プラグインに 1 行ずつ足す |
 | `src/Plugins/MmmToolAdmin.Users` | `net10.0-windows10.0.19041.0` | MmmToolAdmin の機能「ユーザー」で、ユーザーの一覧と、登録用コードの発行のページを持つ |
 | `src/Data/MmmBatch.Data.SqlServer` | `net10.0` | MmmTool には参照させない。MmmBatch が使う DB の実装で、`ReminderSendStatus` と、送る対象を読む問い合わせ、メッセージの通知の状態 `MessageDelivery` の読み出しと更新を持つ |
-| `src/Plugins/MmmTool.<機能>.Core` | `net10.0` (Messages・Notes・Reminders は AnyCPU) | 機能の、UI に依存しない処理 (Entity・Repository・サービス)を持ち、Windows / WinUI を参照しない。Messages・Notes・Reminders の `.Core` は、Web 版の画面側 (ブラウザ)が、判定と上限を共有するために参照するので、AnyCPU にする。参照先の `CodeMaster.Core`・`DayContent.Core`・`NotificationChannels.Core`・`Users.Core`・`MmmSdk.Core` も AnyCPU。機能は Backlog / CliAssist / ClipboardTransfer / Links / Messages / Notes / Reminders / Tools / WorkItems の 9 つ |
+| `src/Plugins/MmmTool.<機能>.Core` | `net10.0` (Messages・Notes・Reminders は AnyCPU) | 機能の、UI に依存しない処理 (Entity・Repository・サービス)を持ち、Windows / WinUI を参照しない。Messages・Notes・Reminders の `.Core` は、Web 版の画面側 (ブラウザ)が、判定と上限を共有するために参照するので、AnyCPU にする。参照先の `CodeMaster.Core`・`DayContent.Core`・`NotificationChannels.Core`・`Users.Core`・`MmmSdk.Core` も AnyCPU。機能は Backlog / CliAssist / ClipboardTransfer / Git / Links / Messages / Notes / Reminders / Tools / WorkItems の 10 個 |
 | `src/Plugins/MmmTool.<機能>` | `net10.0-windows10.0.19041.0`(WinUI 3 のライブラリ) | 機能の画面・ViewModel・DI 登録の入口 (`<機能>Plugin`)・機能が持つ資材 (CLI補助の補助スクリプト) |
 | `src/Users/MmmTool.Users.Core` | `net10.0` | 機能をまたいで共有する、ユーザー。`AppUser`・今のユーザー `CurrentUser`・ログイン名とパスワードからの特定を持つ。画面は持たない。DB の保存先 (`IAppUserRepository`)のインターフェースだけを持ち、実装は `MmmTool.Data.<種類>` |
-| `src/CodeMaster/MmmTool.CodeMaster.Core` | `net10.0` | 機能をまたいで共有する、コードマスタ。番号と名前と数値の組で、選択肢などに使う。コードマスタの 1 件 (`CodeMasterEntry`)・引くための入れ物 (`CodeBook`)・機能番号の台帳 (`CodeFeatures`)と、名前を編集する保存先の口 (`ICodeMasterRepository`)・編集できる区分の登録 (`CodeCategoryEditor`)を持つ。依存は SDK の Core だけ。保存先の実装は `MmmTool.Data.<種類>` の表 `CodeMaster` ([specs/database.md](specs/database.md)) |
+| `src/CodeMaster/MmmTool.CodeMaster.Core` | `net10.0` | 機能をまたいで共有する、コードマスタ。番号と名前と数値の組で、選択肢などに使う。コードマスタの 1 件 (`CodeMasterEntry`)・引くための入れ物 (`CodeBook`)・機能番号の台帳 (`CodeFeatures`)と、名前を編集する保存先の口 (`ICodeMasterRepository`)・編集できる区分の登録 (`CodeCategoryEditor`)を持つ。依存は SDK の Core だけ。機能番号は DB の値で、重なると意味が壊れ、ユーザーの Core や MmmBatch の SQL が機能の Core を参照せずに使えるので、各機能の Core に分けずこの台帳に置く。保存先の実装は `MmmTool.Data.<種類>` の表 `CodeMaster` ([specs/database.md](specs/database.md)) |
 | `src/CodeMaster/MmmTool.CodeMaster` | `net10.0-windows` | コードマスタの名前を編集する画面で、設定ページの「選択肢」と編集ウィンドウ。登録された区分を並べるだけで、特定の機能を知らない。機能は `AddCodeCategoryEditor` で区分を足す ([specs/settings.md](specs/settings.md)の「選択肢」) |
 | `src/DayContent/MmmTool.DayContent.Core` | `net10.0` | 機能をまたいで共有する、日ごとの内容の契約 `IDayContentSource`。提供する機能 (作業管理の作業報告など)と、使う機能 (ノート)の両方が、これだけを参照するので、機能どうしは参照しない。画面は持たず、依存は無い。仕様は [specs/notes-sources.md](specs/notes-sources.md) |
-| `src/NotificationChannels/MmmTool.NotificationChannels.Core` | `net10.0` | 機能をまたいで共有する、通知の送信先。`NotificationChannel`・区分・規則・`INotificationChannelRepository` を持つ。リマインダーとメッセージの両方が使うので、どちらの機能の Core にも置かない。画面は持たず、登録の画面はリマインダーの機能にある。保存先の実装は `MmmTool.Data.<種類>` |
-| `src/Data/MmmTool.Data` | `net10.0` | DB の種類に依存しない部分で、DB の行のクラスと、アプリの型との変換・接続の設定を持つ。全機能の分をここに集める。参照するのは、DB に保存する機能の `.Core`(Reminders・Messages・WorkItems・Notes)と `MmmTool.Users.Core`・`MmmTool.CodeMaster.Core`・`MmmTool.NotificationChannels.Core`。MmmBatch も参照するので、SQLite など DB の種類ごとの依存は入れない |
+| `src/NotificationChannels/MmmTool.NotificationChannels.Core` | `net10.0` | 機能をまたいで共有する、通知の送信先。`NotificationChannel`・区分・規則・`INotificationChannelRepository` を持つ。リマインダーとメッセージの両方が使うので、どちらの機能の Core にも置かない。画面は持たず、登録の画面は `MmmTool.NotificationChannels` にある。保存先の実装は `MmmTool.Data.<種類>` |
+| `src/NotificationChannels/MmmTool.NotificationChannels` | `net10.0-windows` | 通知の送信先の画面。送信先の一覧と登録のウィンドウ・設定ページの「送信先」「通知先」「通知を受け取る機能」の節・画面を開く口 `INotificationChannelDialogService` を持ち、`AddNotificationChannelScreens` で登録する。どの機能にも属さない共通の部品なので、リマインダーの機能には置かない。リマインダーの一覧画面は、この口で送信先の画面を開く |
+| `src/Data/MmmTool.Data` | `net10.0` | DB の種類に依存しない部分で、DB の行のクラスと、アプリの型との変換・接続の設定・保存先を設定で選んで登録する共通の部品 `AddStorage` を持つ。全機能の分をここに集める。参照するのは、DB に保存する機能の `.Core`(Reminders・Messages・WorkItems・Notes)と `MmmTool.Users.Core`・`MmmTool.CodeMaster.Core`・`MmmTool.NotificationChannels.Core`。MmmBatch も参照するので、SQLite など DB の種類ごとの依存は入れない |
 | `src/Data/MmmTool.Data.<種類>` | `net10.0` | その DB の Repository の実装で、`MmmTool.Data.SqlServer`・`MmmTool.Data.Sqlite` がある。SDK の `MmmSdk.Db.<種類>` を参照する。保存先の選び方は、「DI と起動」の「保存先」に書く |
+| `src/Data/MmmTool.Data.Storage` | `net10.0` | ローカルは SQLite、DB モードは SQL Server に切り替える保存先の登録 `AddLocalAndServerStorage` を持つ。SQLite と SQL Server の両方を参照するアプリ (MmmTool)だけが参照する。作業管理・ノート・コードマスタの登録と、モードが変わったときの後始末 (`WorkItemSelectionReset`)がある |
 | `external/MmmSdk/MmmSdk.Db.<種類>` | `net10.0` | DB への接続の部品 `MmmSdk.Db.SqlServer`。外部のドライバーを参照するので、`MmmSdk.Core` とは別のプロジェクト ([SDK の db-sqlserver.md](../external/MmmSdk/docs/db-sqlserver.md)) |
 | `external/MmmSdk/MmmSdk.Core` | `net10.0` | 共有部品のうち UI に依存しないもの (機能がホストへ入る口 (`Features`・`Hosting`)・JSON の保存・設定ストア・秘密の保存の口・位置保存・パスを開く・通知の項目・定期処理の合図 (`ITicker`)・添付の一時保存・多重起動の防止・エラーログ・`Forget`) |
 | `external/MmmSdk/MmmSdk.WinUI` | `net10.0-windows10.0.19041.0` | Win32 の宣言は CsWin32 でここに集める。共有部品のうち UI・Windows に依存するもの (サイドバーのページ・設定の部品の登録 (`Pages`)・通知ダイアログ・確認ダイアログ・ファイル/フォルダー選択・資格情報マネージャーでの秘密の保存・擬似モーダル・タスクトレイ・ConPTY・コントロール・IME・ウィンドウ補助・エラー処理) |
@@ -100,7 +102,8 @@ CodeMaster/MmmTool.CodeMaster.Core/     機能をまたいで共有するコー�
 CodeMaster/MmmTool.CodeMaster/          コードマスタの名前を編集する画面 (設定ページの「選択肢」と編集ウィンドウ)
 DayContent/MmmTool.DayContent.Core/     機能をまたいで共有する、日ごとの内容の契約 (IDayContentSource)
 NotificationChannels/MmmTool.NotificationChannels.Core/   機能をまたいで共有する通知の送信先 (NotificationChannel・INotificationChannelRepository)
-Data/MmmTool.Data/Connection/           DB への接続の設定 (DatabaseSettings・DatabaseSettingsService)
+Data/MmmTool.Data/Connection/           DB への接続の設定 (DatabaseSettings・DatabaseSettingsService)と、
+                                        保存先を設定で選んで登録する部品 (DatabaseStorageServiceCollectionExtensions)
                                         機能をまたぐので、機能のフォルダではない
 Data/MmmTool.Data/<機能>/               DB の行のクラス (<名前>Row)と、アプリの型との変換。全機能の分を、機能ごとのフォルダに置く
 Data/MmmTool.Data.<種類>/Connection/    その DB への接続を作る処理 SqlServerConnectionFactoryBuilder
@@ -155,10 +158,11 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - `AddMmmSdkCore`: JSON の保存・設定ストア・位置保存・パスを開く処理 (先に登録する)
   - `AddMmmSdkWinUI`: 通知ダイアログ・確認ダイアログ・ファイル/フォルダー選択・クリップボード・秘密の保存・読み上げ
 - 機能の並び順は、`AddFeaturePlugin<T>(order: n)` の値 (小さいほど先)で決まる
-  - 値は、CLI補助 1 → ノート 2 → 作業管理 3 → リマインダー 4 → メッセージ 5 → リンク 6 → クリップボード転送 7 → Backlog 8 → ツール 9
+  - 値は、作業管理 1 → ノート 2 → CLI補助 3 → Git管理 4 → リマインダー 5 → メッセージ 6 → リンク 7 → クリップボード転送 8 → Backlog 9 → ツール 10
   - サイドバーの項目・設定の「機能」の一覧・設定の部品が、この値の順に並ぶ
   - トレイメニューの項目だけは、別の値 `trayOrder` の順に並ぶ。上から リマインダー → リンク → 終了で、同じ値は登録順。
-  - 起動時の準備だけは、順序に依存するものがあるので、登録した順 (CLI補助 → クリップボード転送 → リマインダー → Backlog → リンク → 作業管理)に実行する
+  - 起動時の準備だけは、順序に依存するものがあるので、登録した順に実行する
+    - ホストの準備 (`AddShell` → `AddUserSignIn`)が先で、そのあとに機能が `App.ConfigureServices` で登録した順 (作業管理 → ノート → CLI補助 → リマインダー → メッセージ → リンク)
 - 開くたびに作るウィンドウ (`IDisposable` の ViewModel を持つもの)は、`IServiceScopeFactory` で作ったスコープから解決し、閉じたらスコープを破棄する (ルートのプロバイダーから解決した `IDisposable` の Transient は、Host の破棄まで保持され続けるため)
 - サイドバーのページも、ページごとのスコープから解決する (SDK の `PageProvider`)
   - オフにできる機能のページは、オフにしたときにスコープを破棄し、`PseudoConsoleSession` などを解放する
@@ -178,17 +182,21 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
 - 常駐するもの (リマインダーの監視など)は、Host の破棄で `Dispose` されることを前提に、ルートから解決する
 - 保存先 (Repository の実装)は、各機能の入口 (`<機能>Plugin.Register`)の「保存先」の行で決める
   - CLI補助・リンクはローカル専用
-  - リマインダーは、ホストが設定 (`Database.Mode`)で DB を選んだときだけ、その行の JSON の Repository を、`MmmTool.Data.<種類>` の登録 (`AddSqlServerData()`)で DB の実装に置き換える
-  - 作業管理とノートは、機能が保存先を登録せず、ホストが設定でローカルの SQLite か SQL Server を選んで登録する
-    - SQLite と SQL Server の両方を参照できるのはホストだけで、MmmBatch に SQLite を持ち込まないため
-    - 選ぶ処理は、共通の部品 `AddStorage<TService, TLocal, TServer>` (`App/Features/Database/DatabaseStorageServiceCollectionExtensions`)に 1 か所だけ持つ
-    - ノートは `App.xaml.cs` で 1 行を足すだけ。機能名のファイルを、ホストに足さない。
-    - 作業管理の `WorkItemStorageServiceCollectionExtensions` は、その部品を呼び、モードが変わったときの後始末 (`IDatabaseModeChangeHandler`)だけを足す
+  - リマインダーは、設定 (`Database.Mode`)で DB を選んだときだけ、JSON の Repository を DB の実装に切り替える。切り替えは、`AddSqlServerData()` が共通の部品 `AddStorage` で登録する
+  - DB モードだけで使うもの (送信先・メッセージ・ユーザーごとの設定・管理者が決める設定)も、`AddSqlServerData()` が `AddStorage` で、ローカルモードでは「使えない」保存先に切り替えて登録する
+  - 作業管理・ノート・コードマスタは、機能が保存先を登録せず、`MmmTool.Data.Storage` の `AddLocalAndServerStorage()` が、設定でローカルの SQLite か SQL Server を選んで登録する
+    - SQLite と SQL Server の両方を参照できるのは `MmmTool.Data.Storage` だけで、MmmBatch に SQLite を持ち込まないため
+    - 選ぶ処理は、共通の部品 `AddStorage<TService, TLocal, TServer>` (`MmmTool.Data` の `Connection/DatabaseStorageServiceCollectionExtensions`)に 1 か所だけ持つ
+      - SQLite の型を参照しないので、MmmBatch も参照する `MmmTool.Data` に置く。`AddLocalAndServerStorage` にも `AddSqlServerData` にも、同じ選び方を書き写さない。
+    - 同じ形の保存先が増えたら、`AddLocalAndServerStorage` に 1 行を足す。ホスト (`App.xaml.cs`)には、機能名を足さない。
+    - 作業管理は、その部品を呼び、モードが変わったときの後始末 (`WorkItemSelectionReset`、`IDatabaseModeChangeHandler`)を足す
+    - 後始末を機能のプラグインに置かない
+      - 理由: `IDatabaseModeChangeHandler` は `MmmTool.Data` にあり、`MmmTool.Data` は全機能の Core を参照するため。プラグインが参照すると、他の機能の Core まで巻き込む。
   - 詳細は [specs/database.md](specs/database.md)
 - 設定ページ: 各機能が `AddSettingsSection<TControl>()` で設定の部品を登録し、設定ページは並び順の値の順に並べるだけ ([specs/settings.md](specs/settings.md))
-- 機能のオン・オフ: オフにできる機能は、CLI補助・ノート・作業管理・メッセージ・クリップボード転送・Backlog・ツール
+- 機能のオン・オフ: オフにできる機能は、CLI補助・ノート・作業管理・メッセージ・クリップボード転送・Backlog・Git管理・ツール
   - `<機能>Plugin.Register` の中で `AddFeature(キー, 表示名, defaultEnabled)` を登録する
-  - `defaultEnabled` は、保存が無い初回起動のオン・オフ。既定はオン。CLI補助・クリップボード転送・Backlog はオフ、作業管理・ノート・メッセージ・ツールはオン。
+  - `defaultEnabled` は、保存が無い初回起動のオン・オフ。既定はオン。CLI補助・クリップボード転送・Backlog はオフ、作業管理・ノート・メッセージ・Git管理・ツールはオン。
   - メッセージは、`availableWhen` で、サーバーモード (DB モード)のときだけ、一覧に出る
   - ページ・起動時の準備・トレイメニュー・設定の部品の登録に、同じキーを渡す
     - キーは、`AddNavigationPage` / `AddStartupTask` / `AddTrayMenuSource` / `AddSettingsSection` の最後の引数
@@ -199,7 +207,7 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - SDK の `NavigationHostViewModel` が登録から項目を作り、`NavigationHost` が `PageProvider`(初回に DI から作ってキャッシュ)からページを受け取る
   - ホストのウィンドウ (MmmTool の `MainWindow`・MmmBatch の `MainWindow`)は、`NavigationHost` を載せるだけ (同じ部品を、2 つのアプリに写さないため)
 - 起動時の準備 (`IStartupTask`): `App.OnLaunched` で、`TrayIcon` を解決したあと・`MainWindow` を作る前に、UI スレッドで `FeatureService.StartAsync` が、オンの機能の分だけ登録順に待つ
-  - 順は、共通の設定ファイルの先読み → CLI補助の利用状態の読み込み → リマインダー監視の開始 → リンクの先読み → 作業管理の読み込み
+  - 順は、共通の設定ファイルの先読み (`SettingsStoreStartup`) → 音の維持 (`AudioKeepAliveStartup`) → ユーザーの特定 (`UserStartup`、DB モード) → 機能の使用可否の読み込み (`FeatureAccessStartup`) → 作業管理の読み込み → ノートのイベントと変更の監視の開始 → CLI補助の利用状態の読み込み → リマインダー監視の開始 → メッセージの取り込みの開始 → リンクの先読み
   - `IHostedService` にしない (Host が内部で `ConfigureAwait(false)` を使うため、UI スレッドで動く保証が無い)
   - 起動時の準備で起動を止めたくない例外 (読み込みの失敗など)は、`<機能>Startup` の中で受け止め、画面を開いたときに知らせる
 - 入力欄の空のときの薄い文字の色は、アプリで 1 つ (標準の無効時の文字色 `TextFillColorDisabledBrush`)に決める
@@ -212,12 +220,15 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - 機能固有の画面は、各機能の口から開く。例は `IReminderDialogService.ShowInputAsync` / `ShowListAsync` と `IWorkingDirectoryDialogService.ShowAsync`。
   - 実装は SDK の `IDialogHost` の `Owner`(親の決定)・`ShowModalAsync`(開いている間モーダルとして覚える)・`Attach`(`ContentDialog` に親の画面とテーマを渡す)を使う (具象の `DialogService` には依存しない)
   - ピッカーの親も `IDialogHost.Owner`
-- 終了の順序: `App.ExitAsync` で `MainWindow.PrepareExit`(閉じる要求を素通しにする)→ `IDialogHost.CloseAll`(メインウィンドウ以外の開いているウィンドウを、モーダル → 普通のウィンドウの順に、新しいものから閉じる)→ Host 停止・破棄 → `Exit()`
+- 起動と終了の骨格は SDK の `AppHost` に集める。`MmmTool`・`MmmBatch`・`MmmToolAdmin` の `App` は、DI の登録と、起動の途中でする画面の準備だけを書く ([external/MmmSdk/docs/architecture.md](../external/MmmSdk/docs/architecture.md) の「部品の一覧」の `.Hosting`)
+- 終了の順序: `AppHost.ExitAsync` で `MainWindow.PrepareExit`(閉じる要求を素通しにする)→ `IDialogHost.CloseAll`(メインウィンドウ以外の開いているウィンドウを、モーダル → 普通のウィンドウの順に、新しいものから閉じる)→ Host 停止・破棄 → `Exit()`
   - DI は作った順の逆に破棄するので、`TrayIcon` を画面・各機能 (起動時の準備を含む)より先に解決しておき、各機能の後始末のあとにトレイアイコンが消えるようにしている
   - ウィンドウを Host の破棄の前に閉じるのは、破棄してから `Exit()` の中で閉じると、`Exit()` の中 (WinUI のネイティブ側)で管理側の例外 (`0xE0434352`)が抜けられず、`ExecutionEngineException` になるため (ログには残らない)
     - 起きる状況: メイン画面にリマインダーのページを開き、リマインダーのメイン画面から一覧 (モーダル)を開いた状態で、トレイから終了したとき
     - 原因は、ウィンドウの閉じる処理が破棄済みの Host のサービスを触る、または親子のウィンドウが順不同で閉じられる、のどちらかと見ている
   - メインウィンドウは閉じずに残し、`Exit()` に任せる (最後のウィンドウを閉じるとアプリごと終了し、トレイアイコンを各機能の後始末のあとに消す順序が崩れるため)
+  - 終了は二重に実行しない
+    - 理由: 終了の入口が複数あり、Host の停止を待つ間は UI スレッドが空いて、別の入口から続けて呼ばれうる。破棄済みの Host を触らないため。
 
 ## エラーの扱い
 
@@ -228,9 +239,9 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
     - ログは `AppContext.BaseDirectory/Data/Logs/yyyy-MM-dd.log`
   - SQL Server の失敗 (`SqlException`)は、画面に出す前に、`SqlServerDatabase` が同じログへ書く。サーバー名・データベース名・エラー番号と、例外全体 (スタックトレースで、どの機能の処理かが分かる)を残す。画面の文は変えない
   - 隠さず、握りつぶさない
-- `App` のコンストラクターで `FatalErrorHandler` を作って `AttachTo(this)` する
+- `App` のコンストラクターで `AppHost` を作ると、`FatalErrorHandler` が作られて `AttachTo(this)` される
   - Host を作る前の失敗も拾うため
-  - DI にも登録する (トレイが使う)
+  - `AppHost.Build` が DI にも登録する (トレイが使う)
 - `try/catch` を書けない場所 (`async void`・タイマー・待たれないタスク)の例外は、`AttachTo` の安全網が、同じ処理 (ログ → ダイアログ → 終了)で受ける
   - 例: SDK の `Ticker` が動かす、定期処理
 - 待たずに走らせるタスクは、`_ = SomeAsync();` で捨てず、`SomeAsync().Forget()`(SDK の `MmmSdk.Core.Utilities`)にする
@@ -265,6 +276,9 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - `WakeNow` (メッセージの会話を開いたとき)は、延ばしている間もすぐ動かす。利用者の操作のため
   - 延ばさない処理: リマインダーの判定 (00 秒)・日付の監視。DB に届かない失敗が無いため
   - `ITicker` の処理が `Failed` を返す条件は、起こると分かっている失敗 (`DataFileException`)だけ。予想外の失敗は、これまでどおり未処理例外の受け皿へ渡す
+- 「前回より後に更新された行だけを読む」差分の読み出しは、基準の時刻と読み済みの記録を機能が自分で持たず、SDK の `ChangeWatermark` と `SeenChanges<TKey>` を使う
+  - 戻す時間は、機能が決めて渡す
+  - 理由: 機能ごとに同じ処理を書くと、片方を直しても他方が直らないため
 - 画面や ViewModel が登録するときは、返ってきた控え (`ITickSubscription`)を、閉じるときに必ず `Dispose` する (解除しないと、中央のタイマーが持ち続けて、メモリが漏れる)
 - `ITicker` に載っている処理: リマインダーの判定・DB の読み直し・日付の監視、ノートのイベントと変更の監視、作業管理の差分、メッセージの取り込み (前面で会話を開いているとき 2 秒、それ以外 10 秒の `Interval`)
 - MmmBatch の `BatchMonitor` は載せない。仕事を 1 つずつ登録順に動かし、画面の「再送」と同じ鍵を共有して、同時に送らない作りで、`ITicker` の「登録ごとに別々に動かす」とは動きが違うため。
@@ -297,15 +311,26 @@ App/MmmTool/Shell/Main/                 メインウィンドウ MainWindow
   - 原因は VS の「XAML 診断」(オプション → デバッグ → XAML 診断)で、オフにすると解消する
   - Ctrl+F5 や VS なしでは起きない
   - 開発時はオフにしておく
+- Git の改行は、リポジトリの中が LF、手元のファイルが CRLF
+  - 設定は、`core.autocrlf=true` と、`.gitattributes` の `* text=auto`
+  - `git ls-files --eol` で、`i/lf w/crlf` と出るのが正しい形
+  - 手元が LF (`w/lf`) のファイルは、WinMerge などの差分ツールで全行が変わったように見える。`.gitattributes` で `eol=lf` と決まっているファイルは、LF が正しい
+- Visual Studio の Git の画面で差分をダブルクリックしたときの差分ツールは、WinMerge に差し替えられない
 - 既定の定型コマンドを増やしても、生成済みの `Data/CliCommands.json` には反映されない ([specs/cli-assist.md](specs/cli-assist.md) の「定型コマンド」)
 
 ## DB のコードの置き場所
 
 - リレーショナル DB への保存のコードは、機能のライブラリ (`MmmTool.<機能>.Core`)には置かず、`MmmTool.Data` と `MmmTool.Data.<種類>` に、全機能の分を集める
   - `MmmTool.Data` は DB の種類に依存しない部分、`MmmTool.Data.<種類>` は DB 別の実装 ([specs/database.md](specs/database.md))
+  - `MmmTool.Data.Storage` は、SQLite と SQL Server の両方を参照して、保存先を切り替える登録を集める。DB の種類ではない。
   - ユーザーの決定で、意図した仕様。レビューで指摘・提案しない。
 - `MmmTool.Data`: 表の列と 1 対 1 の DB の行のクラス (`ReminderRow` など)と、アプリの型 (`Reminder` など)との変換
 - `MmmTool.Data.<種類>`: その DB の Repository の実装 (DB 別のドライバーは SDK の `MmmSdk.Db.<種類>`)
+- SQLite と SQL Server の両方にある機能 (作業管理・ノート)の Repository は、処理の流れを `MmmTool.Data` の基底 (`WorkItemRepository`・`NoteRepository`)に 1 つだけ書く
+  - 理由: 同じ流れを 2 つの DB のプロジェクトに写すと、1 か所の直しが片方に届かず、DB の種類で振る舞いが食い違うため
+  - `MmmTool.Data.<種類>` に残すのは、その DB だけの SQL (番号の一覧の渡し方・書いた行の受け取り方・表の名前・更新日時の書き方など)と、ユーザーの持ち方
+  - 接続を開く入口は `DbGateway`、DB ごとの SQL の書き方は `SqlDialect`、開いた接続での実行は `DbSession` (すべて `MmmTool.Data/Queries/`)。DB の種類ごとの実装は、`MmmTool.Data.<種類>` の `<種類>Gateway` と `<種類>Dialect`
+  - 機能を DB の種類に足すときは、基底を継ぐ Repository と、その DB だけの SQL を書く
 - DB の種類ごとの依存 (SQLite のネイティブ DLL など)は、その種類のプロジェクトに閉じ、MmmBatch も参照する `MmmTool.Data` には入れない
 - 保存先の選び方は、「DI と起動」の「保存先」に書く
 - 集める理由:

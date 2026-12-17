@@ -68,7 +68,6 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <!--
       Windows App SDK は全部入りのパッケージを参照する。CommunityToolkit が古い全部入り 1.6 に依存しているため、部品だけの参照にはできない。
@@ -83,6 +82,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Widgets" ExcludeAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\Plugins\MmmTool.Git\MmmTool.Git.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.Links\MmmTool.Links.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.WorkItems\MmmTool.WorkItems.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.Backlog\MmmTool.Backlog.csproj" />
@@ -93,7 +93,8 @@
     <ProjectReference Include="..\..\Plugins\MmmTool.Reminders\MmmTool.Reminders.csproj" />
     <ProjectReference Include="..\..\Plugins\MmmTool.CliAssist\MmmTool.CliAssist.csproj" />
     <ProjectReference Include="..\..\CodeMaster\MmmTool.CodeMaster\MmmTool.CodeMaster.csproj" />
-    <ProjectReference Include="..\..\Data\MmmTool.Data.Sqlite\MmmTool.Data.Sqlite.csproj" />
+    <ProjectReference Include="..\..\NotificationChannels\MmmTool.NotificationChannels\MmmTool.NotificationChannels.csproj" />
+    <ProjectReference Include="..\..\Data\MmmTool.Data.Storage\MmmTool.Data.Storage.csproj" />
     <ProjectReference Include="..\..\Data\MmmTool.Data.SqlServer\MmmTool.Data.SqlServer.csproj" />
     <ProjectReference Include="..\..\Data\MmmTool.Data.SqlServer.WinUI\MmmTool.Data.SqlServer.WinUI.csproj" />
     <ProjectReference Include="..\..\..\external\MmmSdk\MmmSdk.WinUI\MmmSdk.WinUI.csproj" />

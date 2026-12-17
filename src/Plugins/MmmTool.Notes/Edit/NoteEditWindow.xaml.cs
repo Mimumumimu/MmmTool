@@ -12,35 +12,73 @@ using MmmSdk.WinUI.Components.Windowing;
 using MmmSdk.WinUI.Utilities;
 using MmmTool.Notes.Core;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Graphics;
 
 namespace MmmTool.Notes.Edit;
 
-/// <summary>ノート入力ウィンドウ (1 件の新規登録・編集)</summary>
+/// <summary>ノート入力ウィンドウ</summary>
 /// <remarks>
-/// 親ウィンドウの上に、モーダル (閉じるまで親を操作できない)で出す。大きさは変えられる。本文を広く書けるようにするため。最大化・最小化はできない。
-/// タイトル帯をドラッグして移動できる。× で閉じたときはキャンセルと同じ。開くたびに作り直す。閉じたウィンドウは再表示できないため。
-/// 本文欄の上のボタンか右クリックで、書式 (太字・斜体・下線・取消線・色)とリンクを、HTML のタグにして足せる。ファイルやフォルダーをドロップすると、リンクが入る。
+/// 親ウィンドウの上にモーダル (閉じるまで親を操作できない)で出す。
+/// 大きさは変えられる。
+/// 本文を広く書けるようにするため。
+/// 最大化・最小化はできない。
+/// タイトル帯をドラッグして移動できる。
+/// × で閉じたときはキャンセルと同じ。
+/// 開くたびに作り直す。
+/// 閉じたウィンドウは再表示できないため。
+/// 本文欄の上のボタンか右クリックで、書式 (太字・斜体・下線・取消線・色)とリンクを、HTML のタグにして足せる。
+/// ファイルやフォルダーをドロップするとリンクが入る。
 /// </remarks>
 public sealed partial class NoteEditWindow : Window
 {
-    /// <summary>ウィンドウの幅で、単位は DIP。横長の 2 列にして、縦横の比を黄金比に近づける</summary>
+    /// <summary>ウィンドウの幅で、単位は DIP</summary>
+    /// <remarks>横長の 2 列にして、縦横の比を黄金比に近づける。</remarks>
     private const double WindowWidth = 1000;
 
-    /// <summary>ウィンドウの高さで、単位は DIP。タイトルバーを含む</summary>
+    /// <summary>ウィンドウの高さで、単位は DIP</summary>
+    /// <remarks>タイトルバーを含む</remarks>
     private const double WindowHeight = 640;
 
-    /// <summary>最小の幅で、単位は DIP。右の列は内容の幅 (期間の行が最も広い)で、本文の列が縮む。本文の列に、300 ほどを残す幅</summary>
-    private const double MinimumWidth = 800;
+    /// <summary>日程のウィンドウの幅で、単位は DIP</summary>
+    /// <remarks>予定を 1 件 1 行で並べるため、通常のノートより広くする。</remarks>
+    private const double ScheduleWindowWidth = 1280;
 
-    /// <summary>最小の高さで、単位は DIP。右の列が切れない高さ。InfoBar は左の列の本文が縮んで場所を空けるので、右の列は InfoBar に左右されない</summary>
+    /// <summary>日程のウィンドウの高さで、単位は DIP</summary>
+    /// <remarks>
+    /// タイトルバーを含む
+    /// 期間と重要度をタイトルの下に移した分を足して予定が 5 行ほど見える高さにする
+    /// </remarks>
+    private const double ScheduleWindowHeight = 760;
+
+    /// <summary>日程のウィンドウの最小の幅で、単位は DIP</summary>
+    /// <remarks>
+    /// 予定の 1 行は開始・終了・削除で約 310 を使う
+    /// 右の列と余白を引いた残りを内容と備考で分けても読める幅にする
+    /// </remarks>
+    private const double ScheduleMinimumWidth = 1100;
+
+    /// <summary>最小の幅で、単位は DIP</summary>
+    /// <remarks>
+    /// 期間の行が最も広い。
+    /// 右の列は内容の幅で、左の列が縮む。
+    /// </remarks>
+    private const double MinimumWidth = 960;
+
+    /// <summary>最小の高さで、単位は DIP</summary>
+    /// <remarks>
+    /// 右の列が切れない高さ。
+    /// InfoBar は左の列の本文が縮んで場所を空けるので、右の列は InfoBar に左右されない。
+    /// </remarks>
     private const double MinimumHeight = 560;
 
-    /// <summary>タイトルバーの高さ (DIP)</summary>
-    /// <remarks>ResizeClient は、タイトルバーを自分で描いていても、この分を上に足した大きさにする。</remarks>
+    /// <summary>タイトルバーの高さ</summary>
+    /// <remarks>
+    /// 単位は DIP。
+    /// ResizeClient はタイトルバーを自分で描いていても、この分を上に足した大きさにする。
+    /// </remarks>
     private const double TitleBarHeight = 32;
 
-    /// <summary>日付の欄の表示の形で、曜日つき。PC の言語に依らず日本語</summary>
+    /// <summary>日付の欄の表示の形で、曜日つき</summary>
+    /// <remarks>PC の言語に依らず日本語</remarks>
     private const string DateFormat = "{year.full}/{month.integer(2)}/{day.integer(2)} ({dayofweek.abbreviated})";
 
     /// <summary>閉じたときに結果を返す</summary>
@@ -52,14 +90,20 @@ public sealed partial class NoteEditWindow : Window
     /// <summary>ダイアログの親を決めるサービス</summary>
     private readonly IDialogHost _dialogs;
 
-    /// <summary>選んだ文字に書式を付ける項目 (文字を選んでいるときだけ押せる)</summary>
+    /// <summary>選んだ文字に書式を付ける項目</summary>
+    /// <remarks>文字を選んでいるときだけ押せる</remarks>
     private readonly List<MenuFlyoutItemBase> _selectionItems = [];
 
-    /// <summary>文字を選んでいるときだけ押せる、書式のボタン (本文欄の上の列)</summary>
+    /// <summary>文字を選んでいるときだけ押せる書式のボタン</summary>
     private readonly List<Button> _selectionButtons = [];
 
-    /// <summary>書式 (選んだ文字をタグで囲むもの)の定義。右クリックのメニューと、本文欄の上のボタンの両方が、これから作られる</summary>
-    /// <remarks>アイコンは、親を 1 つしか持てないので、使うたびに作る。取り消し線は Symbol の一覧に無いため、Segoe Fluent Icons の字形 (U+EDE0)を FontIcon で指定する。</remarks>
+    /// <summary>書式の定義</summary>
+    /// <remarks>
+    /// 選んだ文字をタグで囲むもの。
+    /// 右クリックのメニューと本文欄の上のボタンの両方がこれから作られる。
+    /// アイコンは親を 1 つしか持てないので、使うたびに作る。
+    /// 取り消し線は Symbol の一覧に無いため、Segoe Fluent Icons の字形 (U+EDE0)を FontIcon で指定する。
+    /// </remarks>
     private static readonly (string Text, Func<IconElement> CreateIcon, string Tag)[] Formats =
     [
         ("太字", () => new SymbolIcon(Symbol.Bold), "b"),
@@ -68,7 +112,8 @@ public sealed partial class NoteEditWindow : Window
         ("取消線", () => new FontIcon { Glyph = "" }, "s"),
     ];
 
-    /// <summary>色のパネルの見本と、その色 (パネルを開くときに、テーマに合わせて塗る)</summary>
+    /// <summary>色のパネルの見本とその色</summary>
+    /// <remarks>パネルを開くときにテーマに合わせて塗る</remarks>
     private readonly List<(Border Swatch, NoteColor Color)> _colorSwatches = [];
 
     /// <summary>色のパネル</summary>
@@ -77,10 +122,13 @@ public sealed partial class NoteEditWindow : Window
     /// <summary>保存したか</summary>
     private bool _saved;
 
-    /// <summary>メニューを開いたときの、本文欄の選択の開始位置</summary>
+    /// <summary>予定の削除の確認を開いている間は true</summary>
+    private bool _isConfirmingItemRemoval;
+
+    /// <summary>メニューを開いたときの本文欄の選択の開始位置</summary>
     private int _selectionStart;
 
-    /// <summary>メニューを開いたときの、本文欄の選択の長さ</summary>
+    /// <summary>メニューを開いたときの本文欄の選択の長さ</summary>
     private int _selectionLength;
 
     /// <summary>ウィンドウの ViewModel</summary>
@@ -88,12 +136,14 @@ public sealed partial class NoteEditWindow : Window
 
     /// <summary>ウィンドウを作る</summary>
     /// <param name="viewModel">ウィンドウの ViewModel</param>
-    /// <param name="environment">アプリの名前と、データ・アイコンの置き場所</param>
+    /// <param name="environment">アプリの名前と、データ・アイコンの置き場所。</param>
     /// <param name="dialogs">ダイアログの親を決めるサービス (リンクの入力に使う)</param>
     public NoteEditWindow(NoteEditViewModel viewModel, AppEnvironment environment, IDialogHost dialogs)
     {
         ViewModel = viewModel;
         _dialogs = dialogs;
+        // 日程の日付の色は、XAML の読み込み中に引かれるので、読み込みの前に登録しておく
+        AddWeekdayBrushes();
         InitializeComponent();
 
         this.UseCustomTitleBar(TitleBarArea, environment.IconPath);
@@ -122,21 +172,33 @@ public sealed partial class NoteEditWindow : Window
 
     /// <summary>親ウィンドウの上にモーダルで表示し、閉じるまで待つ</summary>
     /// <param name="owner">親ウィンドウ</param>
-    /// <param name="note">編集するノート。新規なら null</param>
-    /// <param name="defaultStartDate">新規のときの、開始日の初期値</param>
-    /// <returns>保存したら true。キャンセル・× なら false</returns>
-    public async Task<bool> ShowModalAsync(Window owner, Note? note, DateOnly defaultStartDate)
+    /// <param name="note">
+    /// 編集するノート
+    /// 新規なら null
+    /// </param>
+    /// <param name="defaultStartDate">新規のときの、開始日の初期値。</param>
+    /// <param name="kind">新規のときの、ノートの種類。</param>
+    /// <returns>
+    /// 保存したら true
+    /// キャンセル・× なら false
+    /// </returns>
+    public async Task<bool> ShowModalAsync(Window owner, Note? note, DateOnly defaultStartDate, NoteKind kind = NoteKind.Normal)
     {
-        ViewModel.Load(note, defaultStartDate);
+        ViewModel.Load(note, defaultStartDate, kind);
+        if (ViewModel.IsSchedule)
+        {
+            ArrangeForSchedule();
+        }
 
         _modal.SetOwner(owner);
         var scale = this.GetDpiScale();
         // 画面が小さい (フル HD の 150% など)ときは、作業領域に収まる幅と高さまで抑える。最小の大きさも、その分下げる
-        var width = Math.Min(WindowWidth, _modal.GetAvailableWidthDip());
-        var height = Math.Min(WindowHeight, _modal.GetAvailableHeightDip());
-        var minimumWidth = Math.Min(MinimumWidth, width);
+        var schedule = ViewModel.IsSchedule;
+        var width = Math.Min(schedule ? ScheduleWindowWidth : WindowWidth, _modal.GetAvailableWidthDip());
+        var height = Math.Min(schedule ? ScheduleWindowHeight : WindowHeight, _modal.GetAvailableHeightDip());
+        var minimumWidth = Math.Min(schedule ? ScheduleMinimumWidth : MinimumWidth, width);
         var minimumHeight = Math.Min(MinimumHeight, height);
-        this.UseFixedPresenter(isDialog: true, isResizable: true, new SizeInt32((int)(minimumWidth * scale), (int)(minimumHeight * scale)));
+        this.UseFixedPresenter(isDialog: true, isResizable: true, new Windows.Foundation.Size(minimumWidth, minimumHeight), scale);
         this.ResizeClientDip(width, height - TitleBarHeight, _modal.OwnerScale, roundUp: true);
         _modal.CenterOnOwner();
 
@@ -144,14 +206,84 @@ public sealed partial class NoteEditWindow : Window
         return await _closed.Task;
     }
 
+    /// <summary>土曜と日曜の日付の文字の色を登録済みか</summary>
+    private static bool _weekdayBrushesAdded;
+
+    /// <summary>土曜と日曜の日付の文字の色をライトとダークの色としてアプリの資源へ登録する</summary>
+    /// <remarks>
+    /// 色は SDK の <see cref="WeekdayColors"/> で日付の欄のカレンダーの線と同じ
+    /// XAML の <c>ThemeResource</c> はウィンドウの読み込み中に引かれるので読み込みの前に呼ぶ
+    /// ウィンドウの資源ではなくアプリの資源に足す
+    /// 理由は読み込みの前にはウィンドウの中の要素が無いため
+    /// 既にあるテーマの資源を置き換えないよう結合した資源として足す
+    /// 登録は 1 回だけ
+    /// </remarks>
+    private static void AddWeekdayBrushes()
+    {
+        if (_weekdayBrushesAdded)
+        {
+            return;
+        }
+
+        var brushes = new ResourceDictionary();
+        foreach (var (key, theme) in (ReadOnlySpan<(string, ElementTheme)>)[("Light", ElementTheme.Light), ("Dark", ElementTheme.Dark)])
+        {
+            brushes.ThemeDictionaries[key] = new ResourceDictionary
+            {
+                ["WeekdaySaturdayBrush"] = new SolidColorBrush(WeekdayColors.Saturday(theme)),
+                ["WeekdaySundayBrush"] = new SolidColorBrush(WeekdayColors.Sunday(theme)),
+            };
+        }
+        Application.Current.Resources.MergedDictionaries.Add(brushes);
+        _weekdayBrushesAdded = true;
+    }
+
+    /// <summary>日程のときに右の列をタイトルの下の横 1 列に移す</summary>
+    /// <remarks>
+    /// 日程の一覧にウィンドウの全幅を使わせる
+    /// 右の列に残るのは期間・重要度・公開範囲だけで下が大きく空く
+    /// 移すのは開くときの 1 回だけ
+    /// ウィンドウは開くたびに作る
+    /// </remarks>
+    private void ArrangeForSchedule()
+    {
+        ContentGrid.Children.Remove(SideColumn);
+        ContentGrid.ColumnDefinitions.RemoveAt(1);
+        ContentGrid.ColumnSpacing = 0;
+
+        // タイトルの下に 1 行を足す。それより下の行は、1 つ下へずらす
+        foreach (var child in MainColumn.Children.OfType<FrameworkElement>())
+        {
+            if (Grid.GetRow(child) >= 1)
+            {
+                Grid.SetRow(child, Grid.GetRow(child) + 1);
+            }
+        }
+        MainColumn.RowDefinitions.Insert(1, new RowDefinition { Height = GridLength.Auto });
+
+        SideColumn.Orientation = Orientation.Horizontal;
+        SideColumn.Spacing = 32;
+        foreach (var child in SideColumn.Children.OfType<FrameworkElement>())
+        {
+            child.VerticalAlignment = VerticalAlignment.Bottom;
+        }
+        Grid.SetColumn(SideColumn, 0);
+        Grid.SetRow(SideColumn, 1);
+        MainColumn.Children.Add(SideColumn);
+    }
+
     /// <summary>期間と実施日の日付の欄</summary>
     /// <returns>開始日・終了日・実施日の欄</returns>
     private CalendarDatePicker[] PeriodPickers() => [StartDatePicker, EndDatePicker, EventDatePicker];
 
-    /// <summary>期間の外の警告が出ている間、開始日・終了日の欄の枠を、エラーの色にする。実施日の欄は、実施日が外れているときだけ</summary>
+    /// <summary>期間の外の警告が出ている間、開始日・終了日の欄の枠をエラーの色にする</summary>
     /// <param name="sender">ViewModel</param>
     /// <param name="e">変わったプロパティの情報</param>
-    /// <remarks>どの欄が原因かを、警告の文と別に、欄そのものでも分かるようにする。ほかの実施日は、外れた行の文字をエラーの色にする。</remarks>
+    /// <remarks>
+    /// 実施日の欄は実施日が外れているときだけ。
+    /// どの欄が原因かを、警告の文と別に、欄そのものでも分かるようにする。
+    /// ほかの実施日は外れた行の文字をエラーの色にする。
+    /// </remarks>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(NoteEditViewModel.IsPeriodErrorOpen))
@@ -163,9 +295,34 @@ public sealed partial class NoteEditWindow : Window
         {
             MarkInvalid(EventDatePicker, ViewModel.IsEventDateInvalid);
         }
+        else if (e.PropertyName is nameof(NoteEditViewModel.SelectedTabIndex) && TabBar.Items[ViewModel.SelectedTabIndex] is { } tab && !ReferenceEquals(TabBar.SelectedItem, tab))
+        {
+            TabBar.SelectedItem = tab;
+        }
     }
 
-    /// <summary>日付の欄の枠を、エラーの色にする・元に戻す</summary>
+    /// <summary>本文と日程のタブを選んだ</summary>
+    /// <param name="sender">タブの列</param>
+    /// <param name="args">選びの情報</param>
+    private void OnTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var index = sender.Items.IndexOf(sender.SelectedItem);
+        if (index >= 0)
+        {
+            ViewModel.SelectedTabIndex = index;
+        }
+    }
+
+    /// <summary>日程の入力欄にフォーカスが来たら IME をオンにする</summary>
+    /// <param name="sender">イベントの送信元</param>
+    /// <param name="e">イベントの情報</param>
+    /// <remarks>
+    /// 時刻の欄は IME をオフにするので、続けて内容に移ったとき、オンに戻す。
+    /// 一覧の行の中から x:Bind で呼ぶため、static にしている。
+    /// </remarks>
+    public static void TurnOnIme(object sender, RoutedEventArgs e) => ImeControl.TurnOn();
+
+    /// <summary>日付の欄の枠をエラーの色にする・元に戻す</summary>
     /// <param name="picker">日付の欄</param>
     /// <param name="isInvalid">エラーの色にするか</param>
     private static void MarkInvalid(CalendarDatePicker picker, bool isInvalid)
@@ -182,19 +339,24 @@ public sealed partial class NoteEditWindow : Window
         }
     }
 
-    /// <summary>ほかの実施日の行の文字の色。期間の外のときは、エラーの色</summary>
+    /// <summary>ほかの実施日の行の文字の色</summary>
     /// <param name="isInvalid">期間の外か</param>
     /// <returns>文字の色</returns>
+    /// <remarks>期間の外のときはエラーの色</remarks>
     public static Brush ForegroundOf(bool isInvalid)
         => (Brush)Application.Current.Resources[isInvalid ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"];
 
-    /// <summary>「実施日を追加」を押したら、カレンダーを開く。日を押すたびに、入る・外れるが切り替わり、「閉じる」まで開いたままにする</summary>
+    /// <summary>「実施日を追加」を押したらカレンダーを開く</summary>
     /// <param name="sender">ボタン</param>
     /// <param name="e">イベントの情報</param>
     /// <remarks>
-    /// 開くたびに作り直す。実施日の日を押せない日にする印を、開くときの実施日に合わせるため。
-    /// 開いたときに見せる月は、いつも今日の月。これから足す日を選ぶカレンダーで、既にある日の月を見せないため。
-    /// 土曜・日曜・祝日の線は、日付の欄のカレンダーと同じ。開いただけでは、何も入れない。
+    /// 日を押すたびに入る・外れるが切り替わり、「閉じる」まで開いたままにする。
+    /// 開くたびに作り直す。
+    /// 実施日の日を押せない日にする印を開くときの実施日に合わせるため。
+    /// 開いたときに見せる月はいつも今日の月。
+    /// これから足す日を選ぶカレンダーで、既にある日の月を見せないため。
+    /// 土曜・日曜・祝日の線は日付の欄のカレンダーと同じ。
+    /// 開いただけでは何も入れない。
     /// </remarks>
     private void OnAddOtherEventDateClick(object sender, RoutedEventArgs e)
     {
@@ -248,14 +410,204 @@ public sealed partial class NoteEditWindow : Window
         flyout.ShowAt(AddOtherDateButton, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom });
     }
 
-    /// <summary>タイトル・本文にフォーカスが来たら IME をオンにする (日本語の入力が多いため)</summary>
+    /// <summary>「日付を追加」を押したらカレンダーを開く</summary>
+    /// <param name="sender">ボタン</param>
+    /// <param name="e">イベントの情報</param>
+    /// <remarks>
+    /// 複数の日を選べて、日を押すたびに日付のまとまりが増える・減る。
+    /// 「完了」を押すまで開いたままにする。
+    /// 入力した予定のある日を外そうとしたときは、確認する。
+    /// 開くたびに作り直し、開いたときに見せる月はいつも今日の月。
+    /// </remarks>
+    private void OnAddScheduleDateClick(object sender, RoutedEventArgs e)
+    {
+        var flyout = new Flyout();
+        var calendar = new CalendarView
+        {
+            SelectionMode = CalendarViewSelectionMode.Multiple,
+            Language = "ja-JP",
+        };
+        foreach (var day in ViewModel.Schedule.Dates)
+        {
+            calendar.SelectedDates.Add(new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue)));
+        }
+        calendar.SetDisplayDate(DateTimeOffset.Now);
+        CalendarHolidayColoring.SetIsEnabled(calendar, true);
+
+        calendar.SelectedDatesChanged += async (_, args) =>
+        {
+            foreach (var added in args.AddedDates)
+            {
+                ViewModel.Schedule.AddDate(DateOnly.FromDateTime(added.Date));
+            }
+            foreach (var removed in args.RemovedDates)
+            {
+                var day = DateOnly.FromDateTime(removed.Date);
+                if (!ViewModel.Schedule.HasInput(day))
+                {
+                    ViewModel.Schedule.RemoveDate(day);
+                    continue;
+                }
+
+                // 入力のある日は、確認してから外す。ダイアログと重ならないよう、カレンダーを閉じる
+                flyout.Hide();
+                if (await ConfirmRemoveScheduleDateAsync(day))
+                {
+                    ViewModel.Schedule.RemoveDate(day);
+                }
+            }
+        };
+
+        var hint = new TextBlock
+        {
+            Text = "日を押して、何日でも追加できます。もう一度押すと外れます。",
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 296,
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+        };
+        var done = new Button
+        {
+            Content = "完了",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+        };
+        done.Click += (_, _) => flyout.Hide();
+        flyout.Content = new StackPanel { Spacing = 8, Children = { hint, calendar, done } };
+        flyout.ShowAt(AddScheduleDateButton, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom });
+    }
+
+    /// <summary>日付のまとまりの「日付を変える」を押したらカレンダーを開く</summary>
+    /// <param name="sender">ボタン。Tag に日付のまとまりを持つ。</param>
+    /// <param name="e">イベントの情報</param>
+    /// <remarks>
+    /// 日を 1 つ押すと、その日の予定ごと、押した日へ移って閉じる。
+    /// 開いたときに見せる月はその日付の月で、その日が選んである。
+    /// </remarks>
+    private void OnChangeScheduleDateClick(object sender, RoutedEventArgs e)
+        => OpenScheduleDayCalendar(sender, (group, day) => group.MoveTo(day));
+
+    /// <summary>日付のまとまりの「他の日付にコピー」を押したらカレンダーを開く</summary>
+    /// <param name="sender">ボタン。Tag に日付のまとまりを持つ。</param>
+    /// <param name="e">イベントの情報</param>
+    /// <remarks>日を 1 つ押すと、その日の予定を、押した日へコピーして閉じる。元の予定は残る。</remarks>
+    private void OnCopyScheduleDateClick(object sender, RoutedEventArgs e)
+        => OpenScheduleDayCalendar(sender, (group, day) => group.CopyTo(day));
+
+    /// <summary>日付のまとまりの日付を選ぶ、単一選択のカレンダーを開く</summary>
+    /// <param name="sender">ボタン。Tag に日付のまとまりを持つ。</param>
+    /// <param name="pick">日を 1 つ押したときの処理で、まとまりと押した日を受け取る。</param>
+    private static void OpenScheduleDayCalendar(object sender, Action<ScheduleDayGroup, DateOnly> pick)
+    {
+        if (sender is not Button { Tag: ScheduleDayGroup group } button)
+        {
+            return;
+        }
+
+        var current = new DateTimeOffset(group.Date.ToDateTime(TimeOnly.MinValue));
+        var calendar = new CalendarView
+        {
+            SelectionMode = CalendarViewSelectionMode.Single,
+            Language = "ja-JP",
+        };
+        calendar.SelectedDates.Add(current);
+        calendar.SetDisplayDate(current);
+        CalendarHolidayColoring.SetIsEnabled(calendar, true);
+
+        var flyout = new Flyout { Content = calendar };
+        calendar.SelectedDatesChanged += (_, args) =>
+        {
+            if (args.AddedDates.Count == 0)
+            {
+                return;
+            }
+            flyout.Hide();
+            pick(group, DateOnly.FromDateTime(args.AddedDates[0].Date));
+        };
+        flyout.ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom });
+    }
+
+    /// <summary>予定のごみ箱を押したときの処理</summary>
+    /// <param name="sender">ボタン。Tag に予定を持つ。</param>
+    /// <param name="e">イベントの情報</param>
+    /// <remarks>
+    /// 入力のある予定は、確認してから削除する。
+    /// 空の予定は、すぐ削除する。
+    /// </remarks>
+    private async void OnRemoveScheduleItemClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: ScheduleItemEditor item } || _isConfirmingItemRemoval)
+        {
+            return;
+        }
+
+        if (item.HasInput)
+        {
+            // 確認が開くまでに続けて押されても、確認を重ねて開かない
+            _isConfirmingItemRemoval = true;
+            try
+            {
+                if (!await ConfirmRemoveScheduleItemAsync(item))
+                {
+                    return;
+                }
+            }
+            finally
+            {
+                _isConfirmingItemRemoval = false;
+            }
+        }
+        item.RemoveCommand.Execute(null);
+    }
+
+    /// <summary>入力のある予定を削除してよいか確認する</summary>
+    /// <param name="item">削除する予定</param>
+    /// <returns>削除するなら true</returns>
+    private async Task<bool> ConfirmRemoveScheduleItemAsync(ScheduleItemEditor item)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "この予定を削除しますか？",
+            Content = item.Summary,
+            PrimaryButtonText = "はい",
+            CloseButtonText = "いいえ",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        _dialogs.Attach(dialog);
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// <summary>入力のある日を日程から外してよいか確認する</summary>
+    /// <param name="day">外す日</param>
+    /// <returns>外すなら true</returns>
+    private async Task<bool> ConfirmRemoveScheduleDateAsync(DateOnly day)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "この日の日程を削除しますか？",
+            Content = $"{day.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)} に入力した内容も削除されます。",
+            PrimaryButtonText = "はい",
+            CloseButtonText = "いいえ",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        _dialogs.Attach(dialog);
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// <summary>タイトル・本文にフォーカスが来たら IME をオンにする</summary>
     /// <param name="sender">イベントの送信元</param>
     /// <param name="e">イベントの情報</param>
+    /// <remarks>日本語の入力が多いため</remarks>
     private void OnJapaneseBoxGotFocus(object sender, RoutedEventArgs e) => ImeControl.TurnOn();
 
     /// <summary>本文欄の右クリックのメニューを作る</summary>
     /// <returns>メニュー</returns>
-    /// <remarks>文字を選んでいるときだけ、書式と色が押せる。「リンクを追加」は、選んでいなくても押せる。切り取り・コピー・貼り付け・すべて選択も入れる。欄の標準のメニューを置き換えるため。</remarks>
+    /// <remarks>
+    /// 文字を選んでいるときだけ、書式と色が押せる。
+    /// 「リンクを追加」は選んでいなくても押せる。
+    /// 切り取り・コピー・貼り付け・すべて選択も入れる。
+    /// 欄の標準のメニューを置き換えるため。
+    /// </remarks>
     private MenuFlyout BuildBodyMenu()
     {
         var menu = new MenuFlyout();
@@ -282,10 +634,12 @@ public sealed partial class NoteEditWindow : Window
         return menu;
     }
 
-    /// <summary>本文欄の上に、書式のボタンの列を作る</summary>
+    /// <summary>本文欄の上に書式のボタンの列を作る</summary>
     /// <remarks>
-    /// 並びと名前は、右クリックのメニューと同じ。色・太字・斜体・下線・取消線・リンクを追加の順に並べる。
-    /// 右クリックを知らなくても、書式を付けられるようにするため。名前は、ツールチップに出す。
+    /// 並びと名前は右クリックのメニューと同じ
+    /// 色・太字・斜体・下線・取消線・リンクを追加の順に並べる
+    /// 右クリックを知らなくても書式を付けられるようにするため
+    /// 名前はツールチップに出す
     /// </remarks>
     private void BuildFormatBar()
     {
@@ -325,7 +679,7 @@ public sealed partial class NoteEditWindow : Window
     }
 
     /// <summary>書式のボタンを 1 つ作り、列に足す</summary>
-    /// <param name="text">名前 (ツールチップと、読み上げに使う)</param>
+    /// <param name="text">名前 (ツールチップと、読み上げに使う)。</param>
     /// <param name="icon">アイコン</param>
     /// <param name="needsSelection">文字を選んでいるときだけ押せるか</param>
     /// <returns>足したボタン</returns>
@@ -351,7 +705,7 @@ public sealed partial class NoteEditWindow : Window
         return button;
     }
 
-    /// <summary>文字を選んでいるときだけ、書式のボタンを押せるようにする</summary>
+    /// <summary>文字を選んでいるときだけ書式のボタンを押せるようにする</summary>
     private void UpdateFormatBar()
     {
         foreach (var button in _selectionButtons)
@@ -360,18 +714,23 @@ public sealed partial class NoteEditWindow : Window
         }
     }
 
-    /// <summary>本文欄で選んでいる文字を控える (ボタンを押すとフォーカスが移るため、押した時点の選択を使う)</summary>
+    /// <summary>本文欄で選んでいる文字を控える</summary>
+    /// <remarks>ボタンを押すとフォーカスが移るため、押した時点の選択を使う。</remarks>
     private void CaptureSelection()
     {
         _selectionStart = BodyBox.SelectionStart;
         _selectionLength = BodyBox.SelectionLength;
     }
 
-    /// <summary>書式の項目を足す (選んだ文字を、タグで囲む)</summary>
+    /// <summary>書式の項目を足す</summary>
     /// <param name="menu">足し先のメニュー</param>
     /// <param name="text">項目の文字</param>
-    /// <param name="icon">項目のアイコン。無ければ null</param>
+    /// <param name="icon">
+    /// 項目のアイコン
+    /// 無ければ null
+    /// </param>
     /// <param name="tag">囲むタグの名前</param>
+    /// <remarks>選んだ文字をタグで囲む</remarks>
     private void AddFormat(MenuFlyout menu, string text, IconElement? icon, string tag)
     {
         var item = new MenuFlyoutItem { Text = text, Icon = icon };
@@ -402,9 +761,13 @@ public sealed partial class NoteEditWindow : Window
         }
     }
 
-    /// <summary>「色」の項目を作る (押すと、色のパネルが開く)</summary>
+    /// <summary>「色」の項目を作る</summary>
     /// <returns>メニューの項目</returns>
-    /// <remarks>メニューの中に、さらに入れ子のメニューを開くと、色を選ぶのに何度も辿ることになる。そのため、色は 1 枚のパネルで選ぶ。</remarks>
+    /// <remarks>
+    /// 押すと色のパネルが開く。
+    /// メニューの中に、さらに入れ子のメニューを開くと、色を選ぶのに何度も辿ることになる。
+    /// そのため、色は 1 枚のパネルで選ぶ。
+    /// </remarks>
     private MenuFlyoutItem BuildColorItem()
     {
         var item = new MenuFlyoutItem { Text = "色", Icon = new SymbolIcon(Symbol.FontColor) };
@@ -413,8 +776,8 @@ public sealed partial class NoteEditWindow : Window
         return item;
     }
 
-    /// <summary>色のパネルを、選んでいる文字の直下に出す</summary>
-    /// <remarks>欄の見えている範囲の外に文字があるとき (スクロールしているとき)は、範囲の端に寄せる。</remarks>
+    /// <summary>色のパネルを選んでいる文字の直下に出す</summary>
+    /// <remarks>欄の見えている範囲の外に文字があるとき (スクロールしているとき)は範囲の端に寄せる</remarks>
     private void ShowColorFlyout()
     {
         var rect = BodyBox.GetRectFromCharacterIndex(_selectionStart, false);
@@ -424,7 +787,7 @@ public sealed partial class NoteEditWindow : Window
         _colorFlyout.ShowAt(BodyBox, new FlyoutShowOptions { Position = position, Placement = FlyoutPlacementMode.Bottom });
     }
 
-    /// <summary>色のパネルを作る (「標準」と、系統を横・段階を縦に並べた 11 × 4 の色)</summary>
+    /// <summary>色のパネルを作る</summary>
     /// <returns>パネル</returns>
     private Flyout BuildColorFlyout()
     {
@@ -461,10 +824,13 @@ public sealed partial class NoteEditWindow : Window
         return flyout;
     }
 
-    /// <summary>色のパネルを開くとき、色の見本を、今のテーマ (ライト・ダーク)で読める色に塗る</summary>
+    /// <summary>色のパネルを開くとき、色の見本を今のテーマで読める色に塗る</summary>
     /// <param name="sender">パネル</param>
     /// <param name="e">イベントの情報</param>
-    /// <remarks>本文に入る色は、ライトの値。ダークでは、表示のときに同じ系統の別の色に差し替わる。</remarks>
+    /// <remarks>
+    /// 本文に入る色はライトの値
+    /// ダークでは表示のときに同じ系統の別の色に差し替わる
+    /// </remarks>
     private void OnColorFlyoutOpening(object? sender, object e)
     {
         var dark = RootGrid.ActualTheme == ElementTheme.Dark;
@@ -475,14 +841,14 @@ public sealed partial class NoteEditWindow : Window
     }
 
     /// <summary>パネルで色を選んだら、パネルを閉じて、選んでいた文字に反映する</summary>
-    /// <param name="transform">選んでいた文字から、置き換える文字を作る処理</param>
+    /// <param name="transform">選んでいた文字から、置き換える文字を作る処理。</param>
     private void PickColor(Func<string, string> transform)
     {
         _colorFlyout.Hide();
         ReplaceSelection(transform);
     }
 
-    /// <summary>メニューを開くとき、選んでいる文字を控え、押せる項目と、色の見本を合わせる</summary>
+    /// <summary>メニューを開くとき、選んでいる文字を控え、押せる項目と色の見本を合わせる</summary>
     /// <param name="sender">メニュー</param>
     /// <param name="e">イベントの情報</param>
     private void OnBodyMenuOpening(object? sender, object e)
@@ -496,8 +862,8 @@ public sealed partial class NoteEditWindow : Window
 
     }
 
-    /// <summary>メニューを開いたときに選んでいた文字を、変換した文字に置き換える</summary>
-    /// <param name="transform">選んでいた文字から、置き換える文字を作る処理</param>
+    /// <summary>メニューを開いたときに選んでいた文字を変換した文字に置き換える</summary>
+    /// <param name="transform">選んでいた文字から、置き換える文字を作る処理。</param>
     private void ReplaceSelection(Func<string, string> transform)
     {
         BodyBox.Focus(FocusState.Programmatic);
@@ -510,7 +876,7 @@ public sealed partial class NoteEditWindow : Window
     /// <summary>「リンクを追加」を押したら、リンク名とリンク先を聞いて、リンクを入れる</summary>
     /// <param name="sender">メニューの項目</param>
     /// <param name="e">イベントの情報</param>
-    /// <remarks>文字を選んでいるときは、その文字がリンク名の初期値になる。</remarks>
+    /// <remarks>文字を選んでいるときはその文字がリンク名の初期値になる</remarks>
     private async void OnAddLinkClick(object sender, RoutedEventArgs e)
     {
         BodyBox.Select(_selectionStart, _selectionLength);
@@ -527,7 +893,10 @@ public sealed partial class NoteEditWindow : Window
 
     /// <summary>リンク名とリンク先を聞く</summary>
     /// <param name="initialName">リンク名の初期値</param>
-    /// <returns>入力した内容。キャンセルなら null</returns>
+    /// <returns>
+    /// 入力した内容
+    /// キャンセルなら null
+    /// </returns>
     private async Task<(string Name, string Target)?> AskLinkAsync(string initialName)
     {
         var nameBox = new TextBox { Header = "リンク名", Text = initialName, PlaceholderText = "省略すると、リンク先を表示します" };
@@ -563,10 +932,13 @@ public sealed partial class NoteEditWindow : Window
         }
     }
 
-    /// <summary>ファイル・フォルダーを落としたら、カーソルの位置に、リンクを入れる</summary>
+    /// <summary>ファイル・フォルダーを落としたら、カーソルの位置にリンクを入れる</summary>
     /// <param name="sender">本文欄</param>
     /// <param name="e">ドロップの情報</param>
-    /// <remarks>リンク名は、ファイル・フォルダーの名前。複数を落としたときは、1 つずつ改行して並べる。</remarks>
+    /// <remarks>
+    /// リンク名はファイル・フォルダーの名前
+    /// 複数を落としたときは 1 つずつ改行して並べる
+    /// </remarks>
     private async void OnBodyDrop(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems))
@@ -593,7 +965,7 @@ public sealed partial class NoteEditWindow : Window
         }
     }
 
-    /// <summary><c>#RRGGBB</c> の文字から、色にする</summary>
+    /// <summary>#RRGGBB の文字から色にする</summary>
     /// <param name="hex">色の値</param>
     /// <returns>色</returns>
     private static Windows.UI.Color ParseColor(string hex)

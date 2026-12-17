@@ -4,7 +4,7 @@
 -- 初期データのコードマスタは、001_CreateTables.sql が入れる。ここには書かない。
 -- 表の中にコメントは書かない。列の定義を取り出すとき、定義の一部になるため。コメントは、表の上の行に書く。
 
--- 案件マスター。全員で共有する案件の 1 件。Link は URL・フォルダ・ファイルのパス (無いときは空文字)
+-- 案件マスター。全員で共有する案件の 1 件
 CREATE TABLE IF NOT EXISTS WorkProject
 (
     Id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS WorkProject
     UpdatedAt       TEXT    NOT NULL,
     UpdatedByUserId INTEGER NOT NULL CHECK (UpdatedByUserId >= 0),
     Name            TEXT    NOT NULL CHECK (length(Name) BETWEEN 1 AND 200),
-    Link            TEXT    NOT NULL DEFAULT '' CHECK (length(Link) <= 2000),
     Note            TEXT    NOT NULL DEFAULT '' CHECK (length(Note) <= 1000)
 );
 
@@ -31,7 +30,6 @@ CREATE TABLE IF NOT EXISTS WorkGroup
     ParentGroupId   INTEGER NOT NULL DEFAULT 0 CHECK (ParentGroupId >= 0),
     SortOrder       INTEGER NOT NULL DEFAULT 0 CHECK (SortOrder >= 0),
     Name            TEXT    NOT NULL CHECK (length(Name) BETWEEN 1 AND 200),
-    Link            TEXT    NOT NULL DEFAULT '' CHECK (length(Link) <= 2000),
     Note            TEXT    NOT NULL DEFAULT '' CHECK (length(Note) <= 1000)
 );
 
@@ -58,14 +56,38 @@ CREATE TABLE IF NOT EXISTS WorkItem
     CompletedDate    TEXT    NOT NULL DEFAULT '9999-12-31',
     PlannedHours     REAL    NOT NULL DEFAULT 0 CHECK (PlannedHours >= 0 AND PlannedHours <= 9999),
     ActualTotalHours REAL    NOT NULL DEFAULT 0 CHECK (ActualTotalHours >= 0),
-    Link             TEXT    NOT NULL DEFAULT '' CHECK (length(Link) <= 2000),
-    ReportExclusion  INTEGER NOT NULL DEFAULT 0 CHECK (ReportExclusion IN (0, 1, 2)),
+    ReportExclusion INTEGER NOT NULL DEFAULT 0 CHECK (ReportExclusion IN (0, 1, 2)),
     AutoHours        REAL    NOT NULL DEFAULT 0 CHECK (AutoHours >= 0 AND AutoHours <= 24),
     AutoWeekdays     INTEGER NOT NULL DEFAULT 0 CHECK (AutoWeekdays BETWEEN 0 AND 127),
     StatusCodeNo    INTEGER NOT NULL DEFAULT 1 CHECK (StatusCodeNo >= 1),
     ProgressCodeNo   INTEGER NOT NULL DEFAULT 1 CHECK (ProgressCodeNo >= 1),
     Note             TEXT    NOT NULL DEFAULT '' CHECK (length(Note) <= 1000)
 );
+
+-- 作業管理の追加の値。1 行に 1 つの値を持つ縦持ちで、案件・グループ・作業に何個でも付ける値 (リンク)を持つ
+-- OwnerKind は付け先の種類で、1 案件・2 グループ・3 作業。CategoryNo は値の種類で、1 はリンク。BranchNo は何個目か。CodeNo は項目で、1 がリンク先、2 が表示名
+CREATE TABLE IF NOT EXISTS WorkAttribute
+(
+    Id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    IsDeleted       INTEGER NOT NULL DEFAULT 0 CHECK (IsDeleted IN (0, 1)),
+    CreatedAt       TEXT    NOT NULL,
+    CreatedByUserId INTEGER NOT NULL CHECK (CreatedByUserId >= 0),
+    UpdatedAt       TEXT    NOT NULL,
+    UpdatedByUserId INTEGER NOT NULL CHECK (UpdatedByUserId >= 0),
+    ProjectId       INTEGER NOT NULL CHECK (ProjectId >= 1),
+    OwnerKind       INTEGER NOT NULL CHECK (OwnerKind >= 1),
+    OwnerId         INTEGER NOT NULL CHECK (OwnerId >= 1),
+    CategoryNo      INTEGER NOT NULL CHECK (CategoryNo >= 1),
+    BranchNo        INTEGER NOT NULL CHECK (BranchNo >= 1),
+    CodeNo          INTEGER NOT NULL CHECK (CodeNo >= 1),
+    Value           TEXT    NOT NULL DEFAULT '' CHECK (length(Value) <= 2000)
+);
+
+-- 付け先ごと・種類ごと・枝番ごと・項目ごとに 1 行にする。論理削除された行も含めて一意。SQL Server と同じ名前・同じ列
+CREATE UNIQUE INDEX IF NOT EXISTS UX_WorkAttribute_OwnerKind_OwnerId_CategoryNo_BranchNo_CodeNo ON WorkAttribute (OwnerKind, OwnerId, CategoryNo, BranchNo, CodeNo);
+
+-- 表示する案件の値の読み込み・差分の取得。SQL Server と同じ名前・同じ列
+CREATE INDEX IF NOT EXISTS IX_WorkAttribute_ProjectId_UpdatedAt ON WorkAttribute (ProjectId, UpdatedAt);
 
 -- 日ごとの記録。作業ごと・日ごとに 1 件で、人は区別しない。ProjectId は作業の案件で、選んだ案件に絞って読むために持つ
 CREATE TABLE IF NOT EXISTS WorkRecord
@@ -133,7 +155,7 @@ CREATE TABLE IF NOT EXISTS Note
     Body            TEXT    NOT NULL DEFAULT ''
 );
 
--- ノートの追加の値。1 行に 1 つの値を持つ縦持ち。CategoryNo は値の種類で、1 はほかの実施日。ほかの実施日の Value は yyyy-MM-dd の日付。CodeNo は同じ種類の中の枝番
+-- ノートの追加の値。1 行に 1 つの値を持つ縦持ち。CategoryNo は値の種類で、1 はほかの実施日。BranchNo は同じ種類の中の枝番で、1 行ぶんの値をまとめる。CodeNo は 1 行の中の項目で、1 は日付。ほかの実施日の Value は yyyy-MM-dd の日付
 CREATE TABLE IF NOT EXISTS NoteAttribute
 (
     Id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -144,7 +166,8 @@ CREATE TABLE IF NOT EXISTS NoteAttribute
     UpdatedByUserId INTEGER NOT NULL CHECK (UpdatedByUserId >= 0),
     NoteId          INTEGER NOT NULL CHECK (NoteId >= 1),
     CategoryNo      INTEGER NOT NULL CHECK (CategoryNo >= 1),
-    CodeNo          INTEGER NOT NULL CHECK (CodeNo >= 1),
+    BranchNo        INTEGER NOT NULL CHECK (BranchNo >= 1),
+    CodeNo          INTEGER NOT NULL DEFAULT 1 CHECK (CodeNo >= 1),
     Value           TEXT    NOT NULL DEFAULT '' CHECK (length(Value) <= 200)
 );
 
@@ -190,11 +213,11 @@ CREATE INDEX IF NOT EXISTS IX_Note_EventDate ON Note (EventDate);
 -- 前回読んだ時刻の後に更新されたノートを探す。他の人の作成・更新の通知に使う。SQL Server と同じ名前・同じ列。論理削除された行も含める
 CREATE INDEX IF NOT EXISTS IX_Note_UpdatedAt ON Note (UpdatedAt);
 
--- ノートの追加の値を、ノートごと・種類ごと・枝番ごとに 1 行にする。論理削除された行も含めて一意で、削除済みも含めて番号から探すのにも使う。SQL Server と同じ名前・同じ列
-CREATE UNIQUE INDEX IF NOT EXISTS UX_NoteAttribute_NoteId_CategoryNo_CodeNo ON NoteAttribute (NoteId, CategoryNo, CodeNo);
+-- ノートの追加の値を、ノートごと・種類ごと・枝番ごと・項目ごとに 1 行にする。論理削除された行も含めて一意で、削除済みも含めて番号から探すのにも使う。SQL Server と同じ名前・同じ列
+CREATE UNIQUE INDEX IF NOT EXISTS UX_NoteAttribute_NoteId_CategoryNo_BranchNo_CodeNo ON NoteAttribute (NoteId, CategoryNo, BranchNo, CodeNo);
 
--- 実際の今日と表示する日がほかの実施日のノートを、全件を走査せずに探す。削除されていない行だけ。SQL Server と同じ名前・同じ列
-CREATE INDEX IF NOT EXISTS IX_NoteAttribute_CategoryNo_Value_NoteId ON NoteAttribute (CategoryNo, Value, NoteId) WHERE IsDeleted = 0;
+-- 実際の今日と表示する日がほかの実施日のノートを、全件を走査せずに探す。項目を CodeNo で絞るので、別の項目の値を日付と取り違えない。削除されていない行だけ。SQL Server と同じ名前・同じ列
+CREATE INDEX IF NOT EXISTS IX_NoteAttribute_CategoryNo_CodeNo_Value_NoteId ON NoteAttribute (CategoryNo, CodeNo, Value, NoteId) WHERE IsDeleted = 0;
 
 -- ノートの「全員」の人の一覧で、予定と期間内に完了した作業の担当者を、表を読まずに探す (削除されていない行だけ)
 CREATE INDEX IF NOT EXISTS IX_WorkItem_StatusCodeNo_CompletedDate_AssigneeUserId ON WorkItem (StatusCodeNo, CompletedDate, AssigneeUserId) WHERE IsDeleted = 0;

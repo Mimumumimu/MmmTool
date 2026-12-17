@@ -14,17 +14,38 @@
     - `SetForegroundWindow=False`: 前面化の権利が無い。待ちを挟む前の、クリックの処理の中で前面化する作りにする。保険として、Windows App SDK 2.1.9 にある `AppWindow.MoveInZOrderAtTop` を使う。
     - `SetForegroundWindow=True` なのに後ろに残る: 前面化のあとに、通知を閉じる `CloseAfterClick` か作り直しの `Present` が、前面を奪っている。順序を見直す。
   - 直したら、計測のコードとログを消し、`BringToFront` に戻す。
-  - 閉じている画面を新しく開く経路は `Activate()` だけで `BringToFront` を通らない。docs/specs/reminders.md の「前面に出すのは SDK の `BringToFront`」と食い違うので、直すときにそろえる。
+  - 閉じている画面を新しく開く経路 (`ReminderWindowService.ShowAsync`)は、`Activate()` だけで前面化していなかった。ここでも `BringToFrontTraced` を呼び、結果をログに書く。
+  - 直したら、この経路も `BringToFront` に戻す。画面の `ReminderMainWindow.ShowAsync` の `Activate()` は、`BringToFront` にそろえる。
+
+## 未実装の機能
+
+- Git の機能に、リモートの更新の取り込み (pull)を足す。画面の仕様は [specs/git.md](specs/git.md) にある。
+  - 「最新にする (pull)」ボタンを押したときだけ取り込む
+  - 安全に取り込めるときだけ取り込み、手元のコミットや変更とぶつかるときは、何も変えずに理由を出す
+  - 決めた人: ユーザーが承認
+- 作業管理に、削除した作業・グループ・案件を表示して復活させる機能を足す
+  - いまの削除の仕様は [specs/work-items.md](specs/work-items.md) の「削除」にある。
+  - 画面の形と操作は、作る前に決める。
+  - 決めた人: ユーザーの指示
+
+- SQL Server の `WorkProject`・`WorkGroup`・`WorkItem` から `Link` 列を落とす (`018` のスクリプト)
+  - リンクは `WorkAttribute` に持ち、アプリは `Link` 列を読み書きしない。SQLite は `008` で落としている。
+  - 落とす前に、`Link` に値が残る行で `WorkAttribute` に無いものを数えて写す
+    - `Link` 列を使うアプリで入れた値は、`WorkAttribute` に入らないため
+  - 列の既定値の制約 (`DF_WorkProject_Link`・`DF_WorkGroup_Link`・`DF_WorkItem_Link`)を先に落とす
+  - 列を落とす前に確認を取る
+  - 1.2.0 のリリースのあとに行う
+    - 1.1.0 までのアプリは `Link` 列を読むので、同じ DB につなぐアプリを入れ替えてから落とす
+  - 決めた人: リリースのあとに行うのはユーザーの指示で、手順は Claude の判断
 
 ## そのうち (方向だけ)
 
-- Web 版の画面を、スマホ向けのサイトとして、あらためて見直す
-  - 方向: 使いやすさを第一に、触って分かる操作と、今のスマホアプリの標準に合わせる
-  - 見直しの基準は、`~/.claude/skills/mobile-ui/` のスキル `mobile-ui`。画面ごとではなく、全体として見直す。
-  - メッセージの Web 画面を、同じ基準で見直す。
 - サーバー側のビルド (GitHub Actions)で、タグを付けたら発行からリリースまで自動で行う。ユーザーが試したがっている。リポジトリは公開で、Actions は無料。
   - 調べること: 手元と同じ配布物になるか、`dotnet publish` の時間、SDK の取得
   - 最初は、zip を実行結果の添付に置くだけの手動実行で試す
+- ノートの日程を、今日実施の通知にも出す
+  - 通知の項目はノートのタイトルだけで、日程の時刻と内容は出ない。
+  - 方向: 日程のノートの項目に、今日の日程を「時刻 内容」で並べる。決まりは [specs/notes.md](specs/notes.md) の「実施日」の「ページの外の知らせ」に足す。
 - MmmBatch を MmmToolBatch に改名する
   - アプリの名前を MmmTool・MmmToolWeb とそろえるため
   - 直す範囲は、フォルダ・プロジェクト・名前空間・文書・DB のログイン名

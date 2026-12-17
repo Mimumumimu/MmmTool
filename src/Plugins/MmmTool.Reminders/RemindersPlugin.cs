@@ -5,8 +5,6 @@ using MmmSdk.WinUI.Components.Tray;
 using MmmTool.CodeMaster.Core;
 using MmmTool.NotificationChannels.Core;
 using MmmTool.Reminders.BulkInput;
-using MmmTool.Reminders.ChannelEdit;
-using MmmTool.Reminders.ChannelList;
 using MmmTool.Reminders.Core;
 using MmmTool.Reminders.Core.Json;
 using MmmTool.Reminders.Input;
@@ -17,11 +15,16 @@ using MmmTool.Reminders.Settings;
 
 namespace MmmTool.Reminders;
 
-/// <summary>リマインダーの入口 (データ・時刻監視・各画面・トレイメニューを登録する)</summary>
+/// <summary>リマインダーの入口</summary>
+/// <remarks>データ・時刻監視・各画面・トレイメニューを登録する</remarks>
 public sealed class RemindersPlugin : IFeaturePlugin
 {
     /// <inheritdoc />
-    /// <remarks>保存先は JSON。設定が DB のときだけ、ホストが、登録のあとで SQL Server の保存先に置き換える。置き換え先は <c>MmmTool.Data.SqlServer</c>。</remarks>
+    /// <remarks>
+    /// 保存先は JSON。
+    /// 設定が DB のときだけ、ホストが登録のあとで SQL Server の保存先に置き換える。
+    /// 置き換え先は <c>MmmTool.Data.SqlServer</c>。
+    /// </remarks>
     public void Register(IServiceCollection services)
     {
         // オフにできない機能で、設定の「機能」の一覧では、並び順だけ使う。管理者が無効にしたユーザー (サーバーモード)には、サイドバー・設定の機能の一覧に出ない
@@ -58,16 +61,12 @@ public sealed class RemindersPlugin : IFeaturePlugin
         services.AddTransient<ReminderBulkInputViewModel>();
         services.AddTransient<ReminderListViewModel>();
         services.AddTransient<ReminderMainViewModel>();
-        services.AddTransient<NotificationChannelListWindow>();
-        services.AddTransient<NotificationChannelListViewModel>();
-        services.AddTransient<NotificationChannelEditWindow>();
-        services.AddTransient<NotificationChannelEditViewModel>();
 
         // 設定ページに並べる設定 (スヌーズ間隔)
         services.AddTransient<ReminderSettingsViewModel>();
         services.AddSettingsSection<ReminderSettingsControl>(RemindersFeature.Key);
 
-        // 設定ページの「送信先」「通知先」「通知を受け取る機能」は、機能に属さない共通の節。ホストが AddNotificationSettings で並び順を渡して登録する
+        // 送信先の画面 (一覧・登録)と、設定ページの「送信先」「通知先」「通知を受け取る機能」は、機能に属さない共通の部品。ホストが AddNotificationChannelScreens で登録する
 
         // サイドバーの「リマインダー」で、一覧。ウィンドウの一覧と中身を共有する。オフにできない機能なので、機能のキーは、並び順のためだけに渡す
         services.AddNavigationPage<ReminderListPage>(RemindersFeature.DisplayName, "", NavigationArea.Top, RemindersFeature.Key);

@@ -19,7 +19,7 @@
   - ローカルモードでは、DB に接続せず、ユーザーの特定・初回登録・宛先の選択も出さない (今までの動きと同じ)
   - DB を選んだときは、ローカルの JSON を使わない (保存先を 1 つにして、内容のずれを作らない)
 - 実装は `IReminderRepository` の差し替え
-  - 作業管理は、機能が保存先を登録せず、ホストが設定で SQLite と SQL Server から選ぶ (下の「SQLite の場合」)
+  - 作業管理は、機能が保存先を登録せず、`MmmTool.Data.Storage` が設定で SQLite と SQL Server から選ぶ (下の「SQLite の場合」)
   - リマインダーの機能は、これまでどおり JSON の Repository を登録し、ホストが設定 (`Database.Mode`)で DB を選んだときだけ、`MmmTool.Data.<種類>` の登録 (`AddSqlServerData()` など)で、DB 別の Repository (`SqlServerReminderRepository` など)に置き換える
   - Repository のインターフェースには、DB のドライバーの型を出さない
   - DB のコードの置き場所と理由は [../architecture.md](../architecture.md) の「DB のコードの置き場所」
@@ -77,7 +77,8 @@
   - DB では、完全削除 (行を消す)は行わない (ユーザーの決定)
   - 行は消さず、論理削除だけにする
 - 行の版 (更新のたびに DB が自動で変える列で、SQL Server の `rowversion`)は持たない
-  - 他の PC の変更は、全件の読み直しで知る (読み直しの方法は Repository の仕様)
+  - 他の PC の変更は、前回より後に更新された行の差分の読み出しで知る
+    - 差分は `UpdatedAt` で判定する。方法は Repository の仕様
   - 同時編集の上書きは検出しない (ユーザーの決定で、少人数のため)
   - 防ぎたくなったときは、表を変えずに、更新の SQL の条件に「`Id` が同じで、更新日時も読んだときと同じ」を足せばよい
     - 更新日時がミリ秒・DB の時計なので、同じミリ秒の更新が重なる確率は小さい
@@ -85,12 +86,16 @@
   - DB では完全削除 (行を消す)をしないので、状態を一緒に消す処理も要らない
 - 外部キーは使わない (ユーザーの決定で、小規模のため)
   - ほかの表の番号を持つ列 (`ReminderId`・`UserId`・作成者・更新者・宛先)に存在しない番号が入らないようにするのは、アプリの責任
-- インデックスは主キーと一意制約と、ユーザーのログイン名の一意インデックス (削除されていない行の間だけ一意)だけ
-  - これはリマインダー関係の表の話 (検索の条件が、主キーと、ほかの表の番号を持つ列だけのため)
-  - **作業管理の表・`Note`・メッセージの表は例外**で、読み方ごとのインデックスを持つ
-    - 作業管理は、全員の分の読み込み・日付での絞り込み・差分の取得
-    - `Note` は、表示する日に有効な行を、日付の範囲で探す
-    - メッセージの表 (`MessageConversation`・`MessageConversationMember`・`Message`・`MessageDelivery`)は、会話と参加者での絞り込み・通知の状態での絞り込み・差分の取得
+- インデックスは、主キーと一意制約のほかに、読み方ごとに持つ。列と理由は、各表の定義に書く。
+  - リマインダー関係の表も、読み方ごとに持つ
+    - `Reminder`: 宛先・作成者・差分の取得・MmmBatch が毎分探す日付と時刻
+    - `ReminderState`: 自分の状態の差分
+    - `ReminderSendSetting`: リマインダーと送信先の一意
+    - `ReminderSendStatus`: 送信先ごとの送信日時・送り直す対象
+  - 作業管理は、全員の分の読み込み・日付での絞り込み・差分の取得
+  - `Note` は、表示する日に有効な行を、日付の範囲で探す
+  - メッセージの表 (`MessageConversation`・`MessageConversationMember`・`Message`・`MessageDelivery`)は、会話と参加者での絞り込み・通知の状態での絞り込み・差分の取得
+  - ユーザーのログイン名は、削除されていない行の間だけ一意にする
   - 差分の取得に使う更新日時のインデックスは、論理削除も差分で届くよう、削除された行も含める (列は [work-items.md](work-items.md) の「表」)
   - 件数が増え続ける表なので、インデックスが無いと、読むたびに表全体を走査する
     - 測定では、差分の確認が、インデックスが無いと 674 ミリ秒、あると 0.1 ミリ秒だった
@@ -116,6 +121,7 @@
 | `WorkItem` | 作業管理の作業 |
 | `WorkRecord` | 作業管理の日ごとの記録。作業ごと・日ごとに 1 件 |
 | `WorkDayNote` | 作業管理の日報メモ。作業に結びつかない、その人の 1 日分の記入。1 人 1 日 1 件 |
+| `WorkAttribute` | 作業管理の追加の値。案件・グループ・作業のリンクを、値を 1 行で持つ縦持ちの表 |
 | `Note` | ノート。期間 (開始日・終了日)・実施日・タイトル・本文・重要度・公開範囲を持つ ([notes.md](notes.md)) |
 | `NoteAttribute` | ノートの追加の値。ノート・種類・枝番ごとに、値を 1 行で持つ縦持ちの表。ほかの実施日から使う ([notes.md](notes.md)) |
 | `CodeMaster` | コードマスタ。選択肢などの、番号と名前と数値の組で、全員で共通。作業管理の状態・進捗度・優先度から使う ([work-items.md](work-items.md)の「コードマスタ」) |
@@ -124,8 +130,8 @@
 - `MessageConversation`・`MessageConversationMember`・`Message` も、DB モードだけで使う。ローカルモードにはユーザーの特定が無く、会話の相手がいないため。
 - `AppUserSetting` は、送信のための表ではなく、ユーザーごとの設定の汎用の表。ユーザーの特定があるのは DB モードだけなので、SQL Server だけに作り、SQLite と JSON には作らない。
   - ローカルモードの JSON には、送信の項目を持たない
-- 作業管理の 5 つの表 (`WorkProject`・`WorkGroup`・`WorkItem`・`WorkRecord`・`WorkDayNote`)と、ノートの表 `Note`・`NoteAttribute`、コードマスタの表 `CodeMaster` は、ローカルモードは SQLite、DB モードは SQL Server で、同じ設計の表を持つ
-  - 列は、下の「列」の「作業管理の表 (5 つ)」と「コードマスタの表」に書く (表の定義書)
+- 作業管理の 6 つの表 (`WorkProject`・`WorkGroup`・`WorkItem`・`WorkRecord`・`WorkDayNote`・`WorkAttribute`)と、ノートの表 `Note`・`NoteAttribute`、コードマスタの表 `CodeMaster` は、ローカルモードは SQLite、DB モードは SQL Server で、同じ設計の表を持つ
+  - 列は、下の「列」の「作業管理の表 (6 つ)」と「コードマスタの表」に書く (表の定義書)
   - 読み書きは [work-items.md](work-items.md) の「データ」
   - 型の対応は、下の「型の対応 (作業管理の表)」
   - SQL Server では他の表と同じ `dbo` スキーマに作る
@@ -178,7 +184,8 @@
   - `IX_Reminder_AuthorUserId (AuthorUserId)`: 自分が作ったもの
   - 見える範囲は、この 2 つの条件を合わせる
   - `IX_Reminder_UpdatedAt (UpdatedAt)`: 毎分の読み直しを、前回より後に更新された行だけにする差分の取得のため。共通の列で索引に使ってよいのは、`UpdatedAt` だけ
-  - 削除済みも含めて持つ (「削除済みを表示」のため)
+  - 上の 3 つは、削除済みも含めて持つ (「削除済みを表示」のため)
+  - `IX_Reminder_Date_Time_Weekdays (Date, Time, Weekdays) WHERE IsDeleted = 0`: MmmBatch が毎分、今日発動し時刻が範囲にあるリマインダーだけを探すため。削除されていない行だけを持つ。日付を先頭にして、過去の日付の 1 回きりのリマインダーを読まない
 - 曜日の列は、ドメインの `[Flags]`(`Weekdays`)と JSON と同じ数をそのまま持つ (変換が要らない)
 - 件名・備考・リンクの長さ (200・1000・2000)は、アプリの `ReminderLimits` (入力画面の `MaxLength`)と同じ数にそろえる
   - 長くするときは、`ReminderLimits` と列の両方を変える
@@ -359,6 +366,8 @@
 - インデックス `IX_ReminderSendStatus_ChannelId_SentAt (ChannelId, SentAt DESC)` を、業務の列だけで作る
   - Web 版の「受け取った通知」の一覧が、自分の送信先に届いたリマインダーを、送った日時の新しい順に読むため
   - この表は掃除されず増え続けるので、送信先で絞り、新しい順に先頭から読めるようにする
+- インデックス `IX_ReminderSendStatus_Date_Status_Attempts (Date, Status, Attempts, ReminderId, ChannelId)` を、業務の列だけで作る
+  - MmmBatch が毎分、今日と昨日の送り終えていない行 (送信中のまま止まった・失敗で回数が上限に満たない)だけを探すため
 - ログではなく状態で、「送ったか」の判断に使う
   - 画面の「今日」(今日の送信予定)は、この表から読む
   - 送った経過 (再送・送り直しのたびに 1 行増える)は、この表ではなく、MmmBatch のローカルのログに残す ([mmmbatch.md](mmmbatch.md)の「送信のログ」)
@@ -461,7 +470,7 @@
 - メッセージ・人の存在は、アプリが検査する (外部キーは付けない)
 - SQL Server だけ。
 
-### 作業管理の表 (5 つ)
+### 作業管理の表 (6 つ)
 
 - ローカルモードは SQLite、DB モードは SQL Server に、同じ設計で作る
 - 使い方・読み書き・インデックスの理由は [work-items.md](work-items.md) の「データ」
@@ -482,7 +491,7 @@
 | `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時 (SQL Server は DB の時計、SQLite はアプリが書く) |
 | `UpdatedByUserId` | 整数 | `int` | | 更新者 (`AppUser.Id`)で、0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | 案件名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字 |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkProject_UpdatedAt (UpdatedAt)`(差分の取得)
@@ -502,7 +511,7 @@
 | `ParentGroupId` | 整数 | `int` | 0 | 親のグループの `WorkGroup.Id`。0 は案件の直下。0 以上の検査 |
 | `SortOrder` | 整数 | `int` | 0 | 兄弟の中の並びで、グループと作業にまたがる 1 つの数。0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | グループ名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字 |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkGroup_ProjectId_UpdatedAt (ProjectId, UpdatedAt)`(表示する案件の中身の読み込み・差分)
@@ -529,8 +538,8 @@
 | `CompletedDate` | 日付 | `date` | `9999-12-31` | 完了日。未完了は `9999-12-31` |
 | `PlannedHours` | 時間 (小数 2 桁) | `decimal(6,2)` | 0 | 予定時間。0 は予定なし。0 以上の検査 |
 | `ActualTotalHours` | 時間 (小数 2 桁) | `decimal(12,2)` | 0 | 実績の累計。その作業の全員の記録の合計で、記録を保存するたびに計算し直して書く。0 以上の検査 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字。列の位置は、画面の並び (実績 (累計)の右隣)に合わせて、実績の累計と状態の間 |
-| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として `Link` の次で、状態の前。SQL Server は、`001_CreateTables.sql` が、この位置で作る。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い。位置は実績の累計の次 |
+| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として実績の累計 (SQL Server は `Link`)の次で、状態の前。SQL Server は、`001_CreateTables.sql` が、この位置で作る。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoHours` | 時間 (小数 2 桁) | `decimal(4,2)` | 0 | 自動入力の時間。0 は自動入力しない。0 より大きいと、作業管理のページを開いたとき、システムの今日の記録が無ければ、この時間を入れる。0 以上 24 以下の検査。位置は、行の属性として `ReportExclusion` の次で、状態の前。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoWeekdays` | 整数 (小) | `tinyint` | 0 | 自動入力する曜日。月 = 1・火 = 2・水 = 4・木 = 8・金 = 16・土 = 32・日 = 64 を足した数で、`Reminder.Weekdays` と同じ。0 と 127 は、どちらも毎日。0 から 127 の検査。位置は `AutoHours` の次 |
 | `StatusCodeNo` | 整数 | `int` | 1 | 状態のコード番号で、コードマスタの機能番号 1・区分 1。Open = 1 / Planned = 2 / InProgress = 3 / Closed = 4 / OnHold = 5 で、コードの列挙と同じ値。表示順は、作業中の次が保留のコード番号 5、その次が完了のコード番号 4 で、コード番号の順とは違う。1 以上の検査で、上限は持たない |
@@ -610,6 +619,36 @@
   - 1 人 1 日 1 行までしか増えないので、行を消さない
 - 長さ (2000)は、作業の備考 (1000)より長い (複数の打ち合わせを、1 日分まとめて書くため)
 
+#### `WorkAttribute`(案件・グループ・作業の追加の値で、1 行に 1 つの値を持つ縦持ち)
+
+| 列 | 型 | SQL Server | 既定値 | 内容 |
+| --- | --- | --- | --- | --- |
+| `Id` | 自動採番の整数 | `int IDENTITY(1,1)` | | 主キー |
+| `IsDeleted` | 真偽 | `bit` | 0 | 論理削除 |
+| `CreatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 作成日時 (SQLite はアプリが書く) |
+| `CreatedByUserId` | 整数 | `int` | | 作成者 (`AppUser.Id` で、ローカルは 1)で、0 以上の検査 |
+| `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時 (SQL Server は DB の時計、SQLite はアプリが書く) |
+| `UpdatedByUserId` | 整数 | `int` | | 更新者 (`AppUser.Id`)で、0 以上の検査 |
+| `ProjectId` | 整数 | `int` | | 付け先の行が属する案件。1 以上の検査 |
+| `OwnerKind` | 整数 | `int` | | 付け先の種類 (`WorkRowKind`)。1 は案件、2 はグループ、3 は作業。1 以上の検査 |
+| `OwnerId` | 整数 | `int` | | 付け先の行の `Id`。1 以上の検査 |
+| `CategoryNo` | 整数 | `int` | | 値の種類 (`WorkAttributeKind`)。1 はリンク。1 以上の検査 |
+| `BranchNo` | 整数 | `int` | | 何個目か。並びの順。1 以上の検査 |
+| `CodeNo` | 整数 | `int` | | 項目の番号 (`WorkAttributeItem`)。リンクでは 1 がパス、2 が表示名。1 以上の検査 |
+| `Value` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | 値 |
+
+- 外部キーは付けない。付け先の行があるかは、アプリが確かめる。
+- 種類・項目の番号は、コードの定数で、コードマスタには入れない (画面の選択肢ではないため)
+- 表示名が空のリンクは、表示名の行を持たない
+- 外した値の行は `IsDeleted = 1` にして、同じ位置に値が入ったときに使い回す
+- インデックスは、次の 2 つ
+  - `UX_WorkAttribute_OwnerKind_OwnerId_CategoryNo_BranchNo_CodeNo (OwnerKind, OwnerId, CategoryNo, BranchNo, CodeNo)`: 一意。1 つの行のリンクの読み書き。論理削除された行も含む。
+  - `IX_WorkAttribute_ProjectId_UpdatedAt (ProjectId, UpdatedAt)`: 表示する案件の読み込みと差分。論理削除された行も含む。
+- 作るスクリプトは、SQL Server が `017_AddWorkAttribute.sql`、SQLite が `008_AddWorkAttribute.sql`
+  - どちらも、案件・グループ・作業の `Link` 列の中身を、1 個目のリンクとして写す
+  - SQLite は、写したあとに `Link` 列を落とす。番号つきのスクリプトは起動時の点検より先に流れるので、`008` が表を作ってから写す。
+  - SQL Server の `Link` 列は残っている ([todo.md](../todo.md))
+
 ### ノートの表
 
 - ローカルモードの SQLite と、DB モードの SQL Server で、同じ設計の表を持つ
@@ -619,6 +658,9 @@
   - SQL Server は、管理者が、DB を選んで流す
 - `NoteAttribute` は、SQLite が `Sql/schema.sql` に書き足し、起動時の点検が作る。SQL Server が `014_AddNoteAttribute.sql`。
   - 理由: 1 度コミットしたスクリプトを変えない決まりのため。SQLite の表の追加は、番号つきのスクリプトに書かず、`schema.sql` に書く。
+- `NoteAttribute` の枝番 `BranchNo` と項目 `CodeNo` は、SQL Server が `016_AddNoteAttributeBranchNo.sql`、SQLite が `SqliteMigrations.ColumnRenames` と `schema.sql` で入れる。
+  - SQL Server は、014 で作った `CodeNo` (枝番)を `BranchNo` に名前を変え、新しい `CodeNo` を既定値 1 で足し、2 つの索引を作り直す。
+  - SQLite は、起動時の点検が、古い名前の `CodeNo` を `BranchNo` に変え、新しい `CodeNo` を足して、新しい名前の索引を作る。点検は古い名前の索引を消さないので、`007_DropNoteAttributeOldIndexes.sql` が消す。
 - SQLite の型は、上の「型の対応 (作業管理の表)」
 
 #### `Note`(ノートで、期間とタイトルと本文を持つ 1 件)
@@ -672,34 +714,40 @@
 | `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時で、SQL Server は DB の時計、SQLite はアプリが書く |
 | `UpdatedByUserId` | 整数 | `int` | | 更新者の `AppUser.Id`。記録用で、検索の条件・索引には使わない。0 以上の検査 |
 | `NoteId` | 整数 | `int` | | 親の `Note.Id`。業務の列。1 以上の検査。**列の並び: 共通ヘッダーの次、`CategoryNo` の前** |
-| `CategoryNo` | 整数 | `int` | | 種類の番号。1 = ほかの実施日で、値は日付。1 以上の検査 |
-| `CodeNo` | 整数 | `int` | | 枝番。同じ種類の値が複数あるとき、値ごとに別の番号にする。ほかの実施日では、日付の順の位置で、1 番目が 1。1 以上の検査 |
+| `CategoryNo` | 整数 | `int` | | 種類の番号。1 = 日程 (日付だけの枝番は、ほかの実施日と同じ)、2 = このノートが使う部品。1 以上の検査 |
+| `BranchNo` | 整数 | `int` | | 枝番。同じ種類の中の、1 行ぶんの値をまとめる番号。ほかの実施日では、日付の順の位置で、1 番目が 1。1 以上の検査。**列の並び: `CategoryNo` の次、`CodeNo` の前** |
+| `CodeNo` | 整数 | `int` | 1 | 項目の番号。1 つの枝番の中で、値が何の項目かを表す。種類 1 は、1 = 日付・2 = 開始・3 = 終了・4 = 内容・5 = 備考。種類 2 は、1 = 使う部品。1 以上の検査。**列の並び: `BranchNo` の次、`Value` の前**。SQL Server は `016_AddNoteAttributeBranchNo.sql` が表の末尾に足し、並びは SSMS で直す。SQLite は起動時の点検が足し、末尾のまま |
 | `Value` | 文字列 (200) | `nvarchar(200)` | 空文字 | 値。文字列で持ち、日付は `2026-11-17` の形 (`yyyy-MM-dd`)で書く。この形なら、文字列のまま、日付の順に並び、等しいかも比べられる |
 
-- 行は、削除済みも含めて、`(NoteId, CategoryNo, CodeNo)` で 1 行だけ
-- ほかの実施日の保存は、日付を日付の順に並べて、枝番 1 から順に書き直す
+- 行は、削除済みも含めて、`(NoteId, CategoryNo, BranchNo, CodeNo)` で 1 行だけ
+- 種類 2 (このノートが使う部品)は、1 行だけ。枝番 1・項目 1 で、値は使う部品の種類の番号 (日程は `1`)。行が無ければ通常のノート。
+  - 部品が増えても、種類の番号を足して、この行の値が変わるだけで、列も表も変わらない。
+  - ノートの種類は、作ったあとに変えない。
+- 種類 1 (日程)の保存は、日程を日付と開始の順に並べて、枝番 1 から順に書き直す。日付の行 (項目 1)は必ず書き、開始・終了・内容・備考の行は、値があるときだけ書く。時刻を空に戻すときは、その項目の行を論理削除する。
+  - 通常のノートのほかの実施日は、日付だけの日程として、種類 1 に保存する。
   - 1 番目の日付を枝番 1 の行、2 番目を枝番 2 の行に書く。枝番の順と日付の順が、いつも同じになる。
   - 行があって、日付か削除の状態が違うものは、日付を書き直して `IsDeleted` を 0 にする。行が無い枝番は足す。日付も状態も同じ行は、触らない。
   - 日付の数より後ろの枝番で、削除されていない行は、`IsDeleted` を 1 にする。物理削除はしない。
   - 理由: 削除済みの行を使い回すので、行の数は、そのノートで同時に持った日付の最大の数で止まる。日付が入れ替わるたびに行が増え続けたり、枝番と日付の順が散らばったりしない。
   - 枝番は、他の表から指されず、日付の順の位置を表すだけなので、行の日付を書き直して使い回しても困らない。
 - ノートの追加の値は、種類ごとに列や表を足さず、行で持つ。値の種類が増えても、列が増えないため。
-  - 日付ごとの内容や備考を持たせるときは、種類の番号を足し、同じ枝番の行を 1 組にする。
+  - 日程の項目を足すときは、項目の番号 `CodeNo` を足し、同じ枝番の行を 1 組にする。
 - 複数の値は、カンマでつないだ文字列にせず、枝番を分けた行にする (1 つだけ足す・外す操作を、行の追加と論理削除で行うため)
 - 種類の番号の一覧は、列の検査にしない。種類を足すたびに、表を直さないため。
-- 日付が期間の中にあることと、同じ日が重ならないことは、アプリが検査する (外部キーも付けない)
+- 日付が期間の中にあることと、時刻・内容・備考の中身は、アプリが検査する (外部キーも付けない)。同じ日の重なりは、検査しない。
 - 日付の足す・外す操作は、親の `Note` の `UpdatedAt` と `UpdatedByUserId` を、同じトランザクションで更新する。
   - 理由: 他の人の作成・更新の通知が、`Note.UpdatedAt` を基準に探すため。日付だけの変更も拾う。
-- 一意のインデックスは、`UX_NoteAttribute_NoteId_CategoryNo_CodeNo (NoteId, CategoryNo, CodeNo)`。論理削除された行も含める。
-  - ノートごとの値を読む問い合わせと、同じ枝番が重ならないことを守るため
-  - 論理削除された行も含めるのは、保存のとき、そのノートの行を、削除済みも含めて番号で探して、使い回すため。削除済みの行も、同じ枝番の行は 1 行だけなので、含めても一意は守れる。
-- もう 1 つのインデックスは、`IX_NoteAttribute_CategoryNo_Value_NoteId (CategoryNo, Value, NoteId)`。`IsDeleted = 0` の行だけ。
+- 一意のインデックスは、`UX_NoteAttribute_NoteId_CategoryNo_BranchNo_CodeNo (NoteId, CategoryNo, BranchNo, CodeNo)`。論理削除された行も含める。
+  - ノートごとの値を読む問い合わせと、同じ枝番の同じ項目が重ならないことを守るため
+  - 論理削除された行も含めるのは、保存のとき、そのノートの行を、削除済みも含めて番号で探して、使い回すため。削除済みの行も、同じ枝番の同じ項目の行は 1 行だけなので、含めても一意は守れる。
+- もう 1 つのインデックスは、`IX_NoteAttribute_CategoryNo_CodeNo_Value_NoteId (CategoryNo, CodeNo, Value, NoteId)`。`IsDeleted = 0` の行だけ。
   - 実際の今日がほかの実施日のノートを、全件を調べずに探して、通知ダイアログに出すため
+  - `CodeNo` を含めるのは、種類の中に日付以外の項目 (内容・備考など)が入っても、その値を日付と取り違えないため
   - SQL Server と SQLite の両方に、同じ名前・同じ列で入れる
 - ノートを読むときは、ノートの問い合わせとは別に、読んだ `NoteId` の分を 1 回の問い合わせでまとめて読む (ノートごとに 1 回ずつ読まない)
   - 結合しない理由: ノートの本文 `Body` は長く、日付の行の数だけ同じ本文を運ぶことになるため
-- 「今日が実施日のノート」の問い合わせ (`INoteRepository.GetOnEventDateAsync`)は、`Note.EventDate = その日` のノートの番号と、`NoteAttribute` に `CategoryNo = 1` かつ `Value = その日` の行があるノートの番号を、`UNION` で集めて、ノートを読む。
-  - 理由: 2 つの表をまたぐ `OR` にすると、ノートの表を走査しうる。`UNION` の枝ごとなら、`IX_Note_EventDate` と `IX_NoteAttribute_CategoryNo_Value_NoteId` が、それぞれ使える。
+- 「今日が実施日のノート」の問い合わせ (`INoteRepository.GetOnEventDateAsync`)は、`Note.EventDate = その日` のノートの番号と、`NoteAttribute` に `CategoryNo = 1` かつ `CodeNo = 1` (日付)かつ `Value = その日` の行があるノートの番号を、`UNION` で集めて、ノートを読む。
+  - 理由: 2 つの表をまたぐ `OR` にすると、ノートの表を走査しうる。`UNION` の枝ごとなら、`IX_Note_EventDate` と `IX_NoteAttribute_CategoryNo_CodeNo_Value_NoteId` が、それぞれ使える。
   - 呼ぶのは、PC 版の通知ダイアログが使う `NoteService.LoadEventsTodayAsync` だけ。カードを目立たせるかは、ノートと一緒に読んだ `OtherEventDates` から、`Note.IsEventOn` で決める。Web 版の API も、同じ `NoteService.LoadAsync` が決めた結果を返す。
 - 見えるかどうかは、親のノートの条件 (`IsPrivate`・`AuthorUserId`)で決まる。この表に、公開範囲の列は持たない。
 - MmmBatch は、この表を読まない。
@@ -785,7 +833,7 @@
   - 宛先がもう選べないユーザー (削除済み・期間外)のときも、保存で宛先が変わらないよう、その名前を選択肢に足す
   - ユーザーの一覧を読めなかったときは、エラーを出して、「自分」「全員」だけにする
 - **送信先の登録と、入力画面の「送信先」**: DB モード (今のユーザーを特定済み)のときだけ出す
-  - 登録は、自分の送信先を、区分 (ntfy / Discord)・登録名・値で登録する画面 (リマインダーの機能の `ChannelList/` と `ChannelEdit/`)
+  - 登録は、自分の送信先を、区分 (ntfy / Discord)・登録名・値で登録する画面 (`MmmTool.NotificationChannels` の `ChannelList/` と `ChannelEdit/`)
     - 一覧は、リマインダーの一覧画面の「送信先」ボタンから開く
     - ntfy は、トピック名の値を自動で作って見せ、コピーと再発行ができる。Discord は、Webhook の URL を貼る。
     - URL は、一覧に出さず、編集でも伏せる
@@ -830,7 +878,7 @@
   - 長い文字列を、パラメーターの長さで黙って切り詰めさせないため
 - 保存先の選択は、ホストが、設定 (`Database.Mode`)で行う (`AddSqlServerData` で、機能が登録した JSON の保存先を、DB のときだけ置き換える)
   - ローカルモードでは、DB に接続しない
-- 今のユーザーは、DB モードのとき、起動時の準備 (`DatabaseStartup` で、各機能の準備より先)で、この PC に保存したログイン名とパスワードから特定する
+- 今のユーザーは、DB モードのとき、起動時の準備 (`UserStartup` で、各機能の準備より先)で、この PC に保存したログイン名とパスワードから特定する
   - 接続できない・設定が足りないときは、起動を止めず、保存先が `LoadError` で知らせる
 
 ## ユーザーの決め方
@@ -932,6 +980,8 @@
     - Web 版の DB のログインは `Value` を読めないので、表と同じ持ち主 (`dbo`)の権限で動くプロシージャに探させる。`Value` は返さない。
     - SQL Server だけで、SQLite には送信先の表が無い。
   - 機能番号は、共通 0・作業管理 1・ノート 2・リマインダー 4・メッセージ 5 で、台帳は `AppUserSetting` の節に書いてある。コードマスタの初期値は、作業管理の機能番号 1 で入れる。
+  - SQLite の `008_AddWorkAttribute.sql` は、`WorkAttribute` を作って `Link` 列の中身を写し、`Link` 列を落とす。起動時に、版が新しいスクリプトとして自動で流れる。
+  - SQLite の `007_DropNoteAttributeOldIndexes.sql` は、`NoteAttribute` の古い名前の索引 2 つを消す。点検は同じ名前の索引を中身を比べずに飛ばし、古い索引を消さないため。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite の `006_AddWorkStatusOnHold.sql` は、コードマスタの作業管理の状態に保留を足す。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite の `005_RenumberFeatureNo.sql` は、作業管理の機能番号を、コードマスタ `CodeMaster` で 2 から 1 に変える。ローカルモードにあるのは、この行だけ。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite は、あるべき形の `Sql/schema.sql` が列・索引・表の追加を担うので、同じ変更を番号つきのスクリプトに書かない。詳細は、下の「あるべき形の点検」にある。
@@ -948,6 +998,10 @@
     - `NotificationChannel.Kind` は 1 から 3、`ReminderState.Status` は 0 から 2、`AppUserSetting.FeatureNo` は 0 以上
   - MmmBatch 側の `src/Data/MmmBatch.Data.SqlServer/Sql/001_CreateTables.sql` の 1 本は、送信の状況の表 `ReminderSendStatus` と、索引 `IX_ReminderSendStatus_ChannelId_SentAt` を作る
     - MmmTool の `001_CreateTables.sql` を流した DB に流す。1.0.0 のあとの変更は、次の番号 `003` から書く。
+    - `003_AddReminderSendStatusRetryIndex.sql` が、送り直す対象を探す索引 `IX_ReminderSendStatus_Date_Status_Attempts` を足す。キーは日付・状態・回数・リマインダー・送信先。
+  - MmmTool の `015_AddReminderTimeIndex.sql` が、`Reminder` に、MmmBatch が送る日付と時刻の範囲を探す索引 `IX_Reminder_Date_Time_Weekdays` を足す。削除されていない行だけで、SQLite にはリマインダーの表が無いので足さない。
+  - MmmTool の `016_AddNoteAttributeBranchNo.sql` が、`NoteAttribute` の枝番の列を `BranchNo` にし、項目の列 `CodeNo` を足し、2 つの索引を枝番と項目を含む形に作り直す。
+  - MmmTool の `017_AddWorkAttribute.sql` が、`WorkAttribute` と 2 つの索引を作り、案件・グループ・作業の `Link` 列の中身を写す。
   - sqlcmd で流すときは、フィルターつきのインデックスに QUOTED_IDENTIFIER が要るので `-I`、日本語を含むので `-f 65001` を付ける (SSMS は既定でオン)
   - 記録から作業の累計を作り直すスクリプトは `Sql/Maintenance/RebuildActualTotal.sql`
     - 普段は使わない
@@ -969,8 +1023,13 @@
     - パスワードの保存名だけは、アプリごとに分ける (`MmmBatch.Database`)
       - 同じ Windows アカウントで、ログインを変えたときに、お互いのパスワードを上書きしないため
     - 権限を、MmmBatch に必要な表だけに絞りたいときは、別のログイン `MmmBatch` を作る
-      - その権限は、`Reminder`・`NotificationChannel`・`ReminderSendSetting` の `SELECT` と、`ReminderSendStatus` の `SELECT`・`INSERT`・`UPDATE` (リマインダーや送信先は、読むだけで書かない)
-      - ノートの送信が読む表は、`Note`・`AppUser`・`AppUserSetting`・`AppUserAdminSetting` で、どれも `SELECT` だけ。ノートの送信は、DB に書かない。
+      - その権限は、MmmBatch の送信の機能ごとに、読む表と書く表を合わせたもの
+        - リマインダーの送信は、`Reminder`・`NotificationChannel`・`ReminderSendSetting` を読み、`ReminderSendStatus` には `SELECT`・`INSERT`・`UPDATE` を付ける。リマインダーや送信先は書かない。
+        - メッセージの送信は、`Message`・`MessageConversation` を読み、`MessageDelivery` には `SELECT`・`UPDATE` を付ける。
+        - ノートの送信は、`Note` を読む。DB には書かない。
+        - 3 つの送信が共通で読む表は、送信先の持ち主を引く `AppUser` と、管理者が機能を無効にしていないかの判定に使う `AppUserAdminSetting`。
+        - `AppUserSetting` は、メッセージとノートの送信が読む。リマインダーの送信は読まない。
+        - 送信の機能を足したら、その機能が読む表と書く表を、この一覧と下の SQL に足す。足さないと、別のログインに絞った環境でその機能の送信が止まる。
       - 作る SQL は次のとおり
       - 作ったら、MmmBatch の接続の設定で、ユーザー名を `MmmBatch` に直す
 
@@ -979,10 +1038,22 @@
     CREATE LOGIN [MmmBatch] WITH PASSWORD = N'<パスワード>', CHECK_POLICY = OFF, DEFAULT_DATABASE = [MmmTool];
     -- 対象の DB を選んで実行 (MmmTool の 001 と、MmmBatch の 001 の作成用の SQL を流したあと)
     CREATE USER [MmmBatch] FOR LOGIN [MmmBatch];
-    GRANT SELECT ON dbo.Reminder TO [MmmBatch];
+    -- 共通: 送信先の持ち主と、機能の無効の判定
+    GRANT SELECT ON dbo.AppUser TO [MmmBatch];
+    GRANT SELECT ON dbo.AppUserAdminSetting TO [MmmBatch];
     GRANT SELECT ON dbo.NotificationChannel TO [MmmBatch];
+    -- メッセージとノートの送信が読む、ユーザーごとの設定
+    GRANT SELECT ON dbo.AppUserSetting TO [MmmBatch];
+    -- リマインダーの送信
+    GRANT SELECT ON dbo.Reminder TO [MmmBatch];
     GRANT SELECT ON dbo.ReminderSendSetting TO [MmmBatch];
     GRANT SELECT, INSERT, UPDATE ON dbo.ReminderSendStatus TO [MmmBatch];
+    -- メッセージの送信
+    GRANT SELECT ON dbo.Message TO [MmmBatch];
+    GRANT SELECT ON dbo.MessageConversation TO [MmmBatch];
+    GRANT SELECT, UPDATE ON dbo.MessageDelivery TO [MmmBatch];
+    -- ノートの送信
+    GRANT SELECT ON dbo.Note TO [MmmBatch];
     ```
 
   - パスワードポリシー (`CHECK_POLICY`)は適用しない (ユーザーの判断で、意図した仕様のため、指摘しない)
@@ -1079,9 +1150,11 @@
   - 集計の作り直しのスクリプトは `Sql/Maintenance/RebuildActualTotal.sql` (埋め込まず、管理者が、アプリを止めてから流す)
   - SQLite の処理は、UI スレッドを止めないよう別のスレッドで行う
   - コードマスタの初期値は、作成用のスクリプトが入れる
-- ホストが、設定 (`Database.Mode`)で、SQLite と SQL Server を選んで `IWorkItemRepository` に登録する (`App/Features/Database/WorkItemStorageServiceCollectionExtensions`)
-  - 選ぶ処理は、共通の部品 `AddStorage` (`App/Features/Database/DatabaseStorageServiceCollectionExtensions`)が 1 か所だけ持ち、ノートの `INoteRepository` も、それで登録する ([notes.md](notes.md))
-  - MmmBatch は SQLite を参照しない (`MmmTool.Data.SqlServer` に選ぶ処理を置かないのは、このため)
+- 設定 (`Database.Mode`)で、SQLite と SQL Server を選んで `IWorkItemRepository` に登録する (`MmmTool.Data.Storage` の `AddLocalAndServerStorage`)
+  - 選ぶ処理は、共通の部品 `AddStorage` (`MmmTool.Data` の `Connection/DatabaseStorageServiceCollectionExtensions`)が 1 か所だけ持ち、ノートの `INoteRepository` も、それで登録する ([notes.md](notes.md))
+  - ローカルの保存先が SQLite のものは、SQLite と SQL Server の両方を参照できる `MmmTool.Data.Storage` が `AddStorage` を呼んで登録する
+    - 理由: MmmBatch は SQLite を参照しないので、SQLite の型を `MmmTool.Data.SqlServer` の登録の中に書けないため
+  - ローカルの保存先が JSON や「使えない」保存先のものは、`AddSqlServerData` が `AddStorage` で登録する
 
 ## 他の DB を足すとき
 
@@ -1103,7 +1176,7 @@
 - DB に直接つなぎ、パスワードを各 PC で 1 度入力して資格情報マネージャーに保存する (API を間に置かない): 信頼できる少人数・LAN か VPN の中での利用で、守る範囲は、設定ファイルや画面からのうっかりした漏れと、権限の広がりまで。PC の中を調べ上げた取り出しは守らない。公開版にするときは、`HttpReminderRepository` を保存先に足して API 方式にする。今作る `SqlServerReminderRepository` は、API の中の保存先として、そのまま使える。ユーザーの決定。
 - 日時を時差つき・ミリ秒にする: 日本時間のまま SSMS などで読めて、時刻の意味もあいまいにならない。UTC の時差なしの型は、見るたびに 9 時間ずれる。秒までだと、同じ秒の更新を区別できないため、ミリ秒まで持つ。それでも同じミリ秒は重なりうるが、記録用なので許容する。ユーザーの決定。
 - 更新日時を DB の時計で書く: 複数の PC の時計のずれを、日時に入れないため
-- 行の版 (`rowversion`)を持たない: 使い道は変更の検知と上書きの検出だけで、規模が小さく、変更は全件の読み直しで足り、上書きは許容する。使わない列と、合計を取るなどの検知の仕組みを持たない。ユーザーの決定。
+- 行の版 (`rowversion`)を持たない: 使い道は変更の検知と上書きの検出だけで、変更は更新日時の差分の読み出しで足り、上書きは許容する。使わない列と、合計を取るなどの検知の仕組みを持たない。ユーザーの決定。
 - 主キーを、全部の表で同じ名前 `Id` の 1 列目にする: 全部の表の先頭がそろい、読む人も、扱う処理も、表ごとの違いを覚えなくて済む。ほかの表から指す列は `<表名>Id` にして、どの表の何かを名前で分かるようにする。ユーザーの決定。
 - 連動削除を使わない: 仕組みが増えすぎる。DB では完全削除 (行を消す)をしないので、状態を一緒に消す処理も要らない。ユーザーの決定。
 - 共通ヘッダーを前に置く: 中身の列は、機能の変更でよく足される。ヘッダーを後ろに置くと、足すたびにヘッダーが中身の列に挟まれる。共通の列は最初にそろえて作るので、前に置けば崩れない。ユーザーの決定。
@@ -1237,6 +1310,8 @@
 - 例: 作業管理の「表示する案件」の選びは、他の人と共有せず、PC ごとに違ってよいので、PC の設定に置く
   - 選びを DB の表に置くと、読み込みの問い合わせが選びの表に依存し、置き場所を変えるときに、問い合わせから直す大きな作業になる
   - そのため、DB の問い合わせは「案件の番号の一覧」を受け取る形にして、選びの置き場所と切り離す ([work-items.md](work-items.md) の「表示する案件」)
+- 例: 作業管理の案件の並び順 (利用者が並べ替えた順)も、同じ理由で PC の設定に置く
+  - 「表示する案件」の一覧の問い合わせは、並び順の番号の一覧を受け取る形にして、並び順の置き場所と切り離す ([work-items.md](work-items.md) の「案件の並び順」)
 - 「ユーザーごとの設定を DB に置くときは、縦持ちにする」(`CLAUDE.md`)は、置くと決めたときの形の方針で、置くことの決定ではない
   - 置くかどうかは、上の 3 つで決める
 

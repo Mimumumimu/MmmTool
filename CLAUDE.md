@@ -131,6 +131,7 @@ C# + WinUI 3 のデスクトップアプリ。作業管理・ノート・リマ�
   - `MmmTool.slnx` の側のプロジェクトから、`MmmBatch.*` を参照しない
   - 共通の部品 (SDK など)に外部送信の処理を足すときも、MmmTool が参照するプロジェクトには入れない
   - 禁じているのは、外部のアドレス (ntfy・Discord など)へ接続するコード。DB への読み書きは、SQL Server とのやり取りと同じ種類なので、禁じていない。
+  - 利用者が設定した接続先から読むだけの通信 (Backlog の `BacklogClient` など)は、禁止の対象外。MmmTool から外へ送り出す通信ではないため。
   - MmmTool に入れてよいのは、送信先の登録・リマインダーごとの送信先の選択・メッセージの送信依頼だけ
     - どれも DB への保存と画面で、DB モードだけ
     - 依頼を実際に送るのは MmmBatch で、MmmTool は DB に行を書くだけにする
@@ -150,6 +151,7 @@ C# + WinUI 3 のデスクトップアプリ。作業管理・ノート・リマ�
   - 一覧と理由は [docs/specs/database.md](docs/specs/database.md) の「設計の判断」の「意図した仕様」
 - DB のコードを、機能ごとではなく 1 か所に集める
   - 集める先は `MmmTool.Data` と `MmmTool.Data.<種類>`
+  - SQLite と SQL Server を切り替える保存先の登録は `MmmTool.Data.Storage` に集める。DB の種類ではない。
   - `MmmTool.Data` が複数の機能の Core を参照する
   - DB の行のクラスと、アプリの型 (`Reminder` など)が別
   - 詳細は [docs/architecture.md](docs/architecture.md) の「DB のコードの置き場所」
@@ -168,8 +170,10 @@ C# + WinUI 3 のデスクトップアプリ。作業管理・ノート・リマ�
   - コードを `src/` に移す前の古い場所 (`MmmTool/bin/Release/publish/MmmTool_local/`)に `MmmTool_local` が残っているクローンもある。古い `MmmTool/` フォルダ (`bin` / `obj` だけ残ったもの)を消す前に、その中に `MmmTool_local` が無いことを確かめる。
 - **プロセスを名前だけで止めない**。`MmmTool_local` の `MmmTool.exe` も同じ名前なので、ユーザーが普段使いしているアプリまで終了してしまう。
   - 禁止する例: `Stop-Process -Name MmmTool`・`taskkill /IM MmmTool.exe` など
-  - 止めるのは、自分が起動したデバッグ版だけ。起動時に `Start-Process -PassThru` で PID を覚え、その PID を止める。
-  - PID が分からないときは、`Get-Process` の `Path` が `MmmTool_local` を含まないものだけを止める。判断がつかないときは、止めずにユーザーに閉じてもらう。
+  - 止めてよいのは、`src/App/MmmTool/bin/Debug/` の下の exe だけ。ユーザーが起動したものも、聞かずに終了してよい。
+    - 決めた人: ユーザーの指示
+  - 自分で起動するときは、`Start-Process -PassThru` で PID を覚え、その PID を止める。
+  - PID が分からないときは、`Get-Process` の `Path` が `src\App\MmmTool\bin\Debug\` の下のものだけを、PID を指定して止める。`Path` が読めないものは、止めずにユーザーに閉じてもらう。
 
 ## DB の決まり
 

@@ -10,10 +10,12 @@ using MmmTool.Users.Core;
 
 namespace MmmTool.Notes;
 
-/// <summary>ノートの入口 (ページ・入力ウィンドウを登録する)</summary>
+/// <summary>ノートの入口</summary>
 /// <remarks>
-/// 保存先 (<see cref="INoteRepository"/>)は、ここでは登録しない。設定でローカルの SQLite か DB の SQL Server かを選ぶのは、両方を参照できるホストの役目。
-/// ホストの <c>AddStorage</c> で選び、機能が増えても、選ぶ処理は 1 か所。
+/// ページ・入力ウィンドウを登録する。
+/// 保存先 (<see cref="INoteRepository"/>)はここでは登録しない。
+/// 設定でローカルの SQLite か DB の SQL Server かを選ぶのは両方を参照できるホストの役目。
+/// 共通の部品 <c>AddStorage</c> で選び、機能が増えても、選ぶ処理は 1 か所。
 /// </remarks>
 public sealed class NotesPlugin : IFeaturePlugin
 {

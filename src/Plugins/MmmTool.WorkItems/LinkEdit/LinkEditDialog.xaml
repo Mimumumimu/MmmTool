@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="MmmTool.WorkItems.LinkEdit.LinkEditDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MmmTool.WorkItems.LinkEdit"
+    Title="リンクを編集"
+    CloseButtonText="キャンセル"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnSaveClick"
+    PrimaryButtonText="保存"
+    Style="{StaticResource DefaultContentDialogStyle}">
+
+    <ContentDialog.Resources>
+        <!-- 名前とパスを横に並べるので、ダイアログの既定の幅より広げる -->
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+    </ContentDialog.Resources>
+
+    <Grid Width="680" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="320" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- どの行のリンクかを出す (ダイアログが表を隠すため) -->
+        <TextBlock
+            x:Name="RowNameText"
+            Style="{StaticResource BodyStrongTextBlockStyle}"
+            TextTrimming="CharacterEllipsis" />
+
+        <!-- 列の見出し。左の余白と列の幅は、下の行にそろえる -->
+        <Grid
+            Grid.Row="1"
+            Margin="0,0,16,-8"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="104" />
+                <ColumnDefinition Width="40" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="1" Text="名前" />
+            <TextBlock Grid.Column="2" Text="パス" />
+        </Grid>
+
+        <ListView
+            x:Name="LinkList"
+            Grid.Row="2"
+            AllowDrop="True"
+            CanDragItems="True"
+            CanReorderItems="True"
+            ScrollViewer.VerticalScrollBarVisibility="Visible"
+            SelectionMode="None">
+            <ListView.ItemContainerStyle>
+                <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0,0,16,0" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:LinkEditRow">
+                    <Grid Padding="0,4" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="104" />
+                            <ColumnDefinition Width="40" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- つまみ。入力欄の上からは行を動かせないので、ここをドラッグする -->
+                        <Border Background="Transparent" ToolTipService.ToolTip="ドラッグして並べ替え">
+                            <FontIcon FontSize="14" Glyph="&#xE76F;" />
+                        </Border>
+                        <TextBox
+                            Grid.Column="1"
+                            AutomationProperties.Name="名前"
+                            MaxLength="{x:Bind local:LinkEditDialog.NameMaxLength}"
+                            Text="{x:Bind Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox
+                            Grid.Column="2"
+                            AutomationProperties.Name="パス"
+                            IsSpellCheckEnabled="False"
+                            MaxLength="{x:Bind local:LinkEditDialog.PathMaxLength}"
+                            PlaceholderText="https://…　C:\…　\\server\share\…"
+                            Text="{x:Bind Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <DropDownButton
+                            Grid.Column="3"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="参照"
+                            ToolTipService.ToolTip="ファイルやフォルダーを選んでパスに入れる">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon FontSize="14" Glyph="&#xE838;" />
+                                <TextBlock Text="参照" />
+                            </StackPanel>
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem
+                                        Click="OnBrowseFileClick"
+                                        Tag="{x:Bind}"
+                                        Text="ファイルを選ぶ…">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8A5;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem
+                                        Click="OnBrowseFolderClick"
+                                        Tag="{x:Bind}"
+                                        Text="フォルダーを選ぶ…">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8B7;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <Button
+                            Grid.Column="4"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="削除"
+                            Click="OnRemoveClick"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="削除">
+                            <FontIcon FontSize="14" Glyph="&#xE74D;" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <Button Grid.Row="3" Click="OnAddClick">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="14" Glyph="&#xE710;" />
+                <TextBlock Text="リンクを追加" />
+            </StackPanel>
+        </Button>
+
+        <InfoBar
+            x:Name="ErrorBar"
+            Grid.Row="4"
+            IsClosable="False"
+            Severity="Error" />
+    </Grid>
+</ContentDialog>

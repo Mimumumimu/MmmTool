@@ -54,7 +54,7 @@
   - 「機能」の見出しと説明文 1 行の下に並べる
   - 各行は `SettingsCard`(左に取っ手 ⠿ と機能名、右に操作)
   - オフにできる機能 (`AddFeature` で登録したもの)には `ToggleSwitch`(オン / オフ)を付ける
-    - オフにできる機能は、CLI補助・ノート・クリップボード転送・Backlog・作業管理・ツール・メッセージ
+    - オフにできる機能は、CLI補助・ノート・クリップボード転送・Backlog・作業管理・Git管理・ツール・メッセージ
   - リンク・リマインダー (`AddAlwaysOnFeature` で登録する)は、スイッチなしで並べる
     - `FeatureInfo.CanDisable = false` で、`IsEnabled` は常に true
     - 押せない無効のスイッチを並べると、押せないものが増えて紛らわしいため
@@ -75,7 +75,7 @@
 - 見出しを「表示・非表示」にしない (オフにすると起動時の読み込みも止まり、動きが伝わらないため)
 - 機能が増えて並びだけ別に整えたくなったら、一覧から分ければ足りる
 - 並びは、利用者が決めた順
-  - 保存が無ければ、登録の並び順の値の順: 作業管理 → ノート → CLI補助 → リマインダー → メッセージ → リンク → クリップボード転送 → Backlog → ツール
+  - 保存が無ければ、登録の並び順の値の順: 作業管理 → ノート → CLI補助 → Git管理 → リマインダー → メッセージ → リンク → クリップボード転送 → Backlog → ツール
   - 反映先は、サイドバーと、設定ページの各機能の部品
   - 「全般」「保存先」「アカウント」「機能」の一覧と「選択肢」は、先頭に固定 (動かせない)
   - トレイは連動せず、登録の `trayOrder` の順 (リマインダー → リンク → 終了)のまま (ユーザーの決定)
@@ -95,7 +95,7 @@
 - 状態は設定ストアの `Feature.<キー>.Enabled`(bool)
   - 保存が無い機能は、登録の既定値 (`AddFeature` の `defaultEnabled`)を使う。省略するとオン。
   - CLI補助・クリップボード転送・Backlog が既定でオフ
-  - 作業管理・ノート・ツール・メッセージは既定でオン
+  - 作業管理・ノート・Git管理・ツール・メッセージは既定でオン
     - メッセージはサーバーモードのときだけ一覧に出て、ローカルモードでは、保存された値があっても効かない
     - 詳細は [messages.md](messages.md)
 - CLI補助を、ターミナルが動いている間にオフにするときは、確認ダイアログを出す (`CliAssistDisableConfirmation`)
@@ -220,10 +220,10 @@
   - 既定は、作業管理の「過去の完了」が「グループのみ表示」で、スケジュールの「完了」が「表示」
   - 反映は次の起動から。画面の状態クラス (`WorkItemViewState`・`ScheduleViewState`)を最初に作るときに読むだけなので、動いている画面は変わらない。
   - 設定ファイルを読めなかったとき (`IsReadOnly`)は、選択欄を無効にする。保存の失敗 (`DataFileException`)は、画面の InfoBar に出す。
-- **送信先** (`src/Plugins/MmmTool.Reminders/Settings/NotificationChannelSettingsControl` ＋ `NotificationChannelSettingsViewModel`)
-  - リマインダーの機能の設定の部品 (`ReminderSettingsControl` の次に並ぶ)
+- **送信先** (`src/NotificationChannels/MmmTool.NotificationChannels/Settings/NotificationChannelSettingsControl` ＋ `NotificationChannelSettingsViewModel`)
+  - どの機能にも属さない共通の節で、リマインダーの機能の設定の部品ではない
   - 見出しは「送信先」で、カードは 1 枚
-    - カードは「送信先の登録」で、押すと、送信先の一覧画面を開く (`IReminderDialogService.ShowChannelListAsync`)
+    - カードは「送信先の登録」で、押すと、送信先の一覧画面を開く (`INotificationChannelDialogService.ShowChannelListAsync`)
     - リマインダーの一覧画面の「送信先の設定」と同じ画面
   - サーバーモード (DB モード)のときだけ並べる
     - 判定は `INotificationChannelRepository.IsAvailable`
