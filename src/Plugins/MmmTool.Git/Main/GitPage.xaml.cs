@@ -269,7 +269,8 @@ public sealed partial class GitPage : Page
     /// <param name="row">対象の行</param>
     /// <returns>表示の完了を表すタスク</returns>
     /// <remarks>
-    /// 読むのに時間がかかるので、窓を先に開いて読み取り中を出す。
+    /// 件数を数えたときの一覧を持っていれば、すぐ出す。
+    /// どこにも無いときは読むのに時間がかかるので、読み取り中を出して読む。
     /// 窓を閉じたら読み取りをやめる。
     /// </remarks>
     private async Task ShowChangesAsync(FrameworkElement button, GitRow row)
@@ -332,16 +333,21 @@ public sealed partial class GitPage : Page
         var cancellation = new CancellationTokenSource();
         void OnClosed(object? sender, object e) => cancellation.Cancel();
         flyout.Closed += OnClosed;
-        flyout.ShowAt(button);
         try
         {
-            var read = await ViewModel.ReadChangesAsync(row, cancellation.Token);
+            // メモリに持っている一覧はすぐ返るので、読み取り中を出さない
+            var keeping = ViewModel.KeptChangesAsync(row, cancellation.Token);
+            reading.Visibility = keeping.IsCompleted ? Visibility.Collapsed : Visibility.Visible;
+            flyout.ShowAt(button);
+            var kept = await keeping;
+            var read = kept is null ? await ViewModel.ReadChangesAsync(row, cancellation.Token) : null;
+            var list = kept ?? read?.Changes;
             // 件数が多いと組み立てに時間がかかるので、画面のスレッドの外で行う
-            box.Text = read?.Changes is { } changes
-                ? await Task.Run(() => string.Join(Environment.NewLine, changes.GroupBy(c => c.Kind).OrderBy(g => g.Key)
+            box.Text = list is not null
+                ? await Task.Run(() => string.Join(Environment.NewLine, list.GroupBy(c => c.Kind).OrderBy(g => g.Key)
                     .SelectMany(g => g.Select(c => $"  {c.Path}").Prepend(KindName(g.Key)))))
                 : read?.Command.IsTimedOut == true ? "時間内に終わりませんでした" : "読めませんでした";
-            copy.IsEnabled = read?.Changes is not null;
+            copy.IsEnabled = list is not null;
             reading.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

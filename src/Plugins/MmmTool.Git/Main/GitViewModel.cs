@@ -78,9 +78,23 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <summary>今の分が終わったあとに数え直すリポジトリ</summary>
     private readonly HashSet<string> _recount = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>一覧の窓で件数を出したリポジトリ</summary>
+    /// <summary>一覧の窓で件数を出したときの読み始めの番号</summary>
     /// <remarks>先に始まっていた数えの古い結果で上書きしないため</remarks>
-    private readonly HashSet<string> _shownByDialog = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _shownByDialog = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>未コミットを読み始めた順の番号</summary>
+    private long _readNumber;
+
+    /// <summary>この起動で読んだ未コミットの一覧</summary>
+    /// <remarks>件数を押したらすぐ出すために持つ</remarks>
+    private readonly Dictionary<string, IReadOnlyList<GitChange>> _changes = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>リポジトリごとの最後の未コミットの一覧の書き込み</summary>
+    /// <remarks>同じファイルへの書き込みを順に行うため</remarks>
+    private readonly Dictionary<string, Task> _changesWrites = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>未コミットの一覧の控えをこの起動で片付けたか</summary>
+    private bool _isChangesPruned;
 
     /// <summary>この起動で数えた未コミットの数</summary>
     /// <remarks>状態を控える前に数え終わった分も控えに残すため</remarks>
@@ -331,7 +345,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// 読み取りの結果
     /// git.exe が無ければ null
     /// </returns>
-    /// <remarks>全部の行の一覧を持ち続けないように開くたびに読む</remarks>
+    /// <remarks>持っている一覧が無いときに使う</remarks>
     public async Task<GitChangesReadResult?> ReadChangesAsync(GitRow row, CancellationToken cancellationToken)
     {
         var client = await Task.Run(GitClient.Locate, cancellationToken);
@@ -340,14 +354,90 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
             return null;
         }
 
+        var number = ++_readNumber;
         var read = await Task.Run(() => client.ReadChangesAsync(row.FullPath, cancellationToken), cancellationToken);
         // 一覧を開いて読んだ件数は、列にも出す
         if (read.Changes is { } changes)
         {
+            KeepChanges(row.FullPath, changes);
             ShowChanged(row.FullPath, changes.Count);
-            _shownByDialog.Add(row.FullPath);
+            _shownByDialog[row.FullPath] = number;
         }
         return read;
+    }
+
+    /// <summary>持っている未コミットの一覧を返す</summary>
+    /// <param name="row">対象の行</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>
+    /// 列の件数を数えたときの一覧
+    /// どこにも持っていなければ null
+    /// </returns>
+    /// <remarks>この起動でまだ数えていない行は控えのファイルから読む</remarks>
+    public async Task<IReadOnlyList<GitChange>?> KeptChangesAsync(GitRow row, CancellationToken cancellationToken)
+    {
+        var path = row.FullPath;
+        if (!_changes.ContainsKey(path)
+            && await Task.Run(() => cache.LoadChangesAsync(path, cancellationToken), cancellationToken) is { } saved)
+        {
+            // 読んでいる間に数え終わった分は、新しいのでそのまま使う
+            _changes.TryAdd(path, saved);
+        }
+        return _changes.GetValueOrDefault(path);
+    }
+
+    /// <summary>読んだ未コミットの一覧をメモリと控えに残す</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    /// <param name="changes">読んだ一覧</param>
+    private void KeepChanges(string path, IReadOnlyList<GitChange> changes)
+    {
+        // 同じ内容は書き直さない
+        if (_changes.TryGetValue(path, out var kept) && kept.SequenceEqual(changes))
+        {
+            return;
+        }
+
+        _changes[path] = changes;
+        var write = SaveChangesAsync(path, _changesWrites.GetValueOrDefault(path) ?? Task.CompletedTask);
+        _changesWrites[path] = write;
+        write.Forget();
+    }
+
+    /// <summary>未コミットの一覧を控えに書く</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    /// <param name="previous">同じリポジトリの前の書き込み</param>
+    /// <returns>書き込みの完了を表すタスク</returns>
+    /// <remarks>
+    /// 前の書き込みを待ってから、その時点の最新の一覧を書く。
+    /// 一覧から消えたリポジトリと、控えと同じ内容は書かない。
+    /// 書けなくても動けるので、画面には出さずログに残す。
+    /// </remarks>
+    private async Task SaveChangesAsync(string path, Task previous)
+    {
+        await previous;
+        if (!_cachedRepositories.Contains(path) || !_changes.TryGetValue(path, out var changes))
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Run(async () =>
+            {
+                var saved = await cache.LoadChangesAsync(path);
+                if (saved is null || !saved.SequenceEqual(changes))
+                {
+                    await cache.SaveChangesAsync(path, changes);
+                }
+            });
+        }
+        catch (DataFileException ex)
+        {
+            if (_logged.Add($"changes|{ex.Message}"))
+            {
+                log.Write("未コミットの一覧の控えを保存できませんでした", ex);
+            }
+        }
     }
 
     /// <summary>読み直してリモートの更新を確認する</summary>
@@ -805,7 +895,15 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <param name="found">見つけたリポジトリ</param>
     private void RememberRepositories(List<string> found)
     {
-        if (_cachedRepositories.SetEquals(found))
+        var isSame = _cachedRepositories.SetEquals(found);
+        // 一覧から消えたリポジトリの、未コミットの一覧の控えも消す
+        // 消したあとに書かれた分が残らないよう、起動して最初の 1 回は同じ一覧でも消す
+        if (!isSame || !_isChangesPruned)
+        {
+            _isChangesPruned = true;
+            Task.Run(() => cache.RemoveChangesExcept(found)).Forget();
+        }
+        if (isSame)
         {
             return;
         }
@@ -1098,14 +1196,15 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
                 {
                     _recount.Remove(path);
                     _countStamps[path] = _stamps.GetValueOrDefault(path);
-                    _shownByDialog.Remove(path);
+                    var number = ++_readNumber;
                     var read = await Task.Run(() => client.ReadChangesAsync(path, cancellationToken), cancellationToken);
-                    if (_shownByDialog.Contains(path))
+                    if (_shownByDialog.GetValueOrDefault(path) > number)
                     {
                         continue;
                     }
                     if (read.Changes is { } changes)
                     {
+                        KeepChanges(path, changes);
                         ShowChanged(path, changes.Count);
                         continue;
                     }
@@ -1428,6 +1527,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
             }
         }
         _rowsByNode = rows;
+
+        // 一覧から消えたリポジトリの分は持ち続けない
+        var paths = rows.Values.Select(r => r.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in _changes.Keys.Where(p => !paths.Contains(p)).ToList())
+        {
+            _changes.Remove(path);
+        }
     }
 
     /// <inheritdoc />
