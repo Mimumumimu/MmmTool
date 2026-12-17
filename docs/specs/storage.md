@@ -18,6 +18,7 @@
 - EXE の横の `Cache` は、消しても作り直されるデータの置き場 (`AppInfo.CacheDirectory`)
   - `Cache\WebView2`: ターミナルとノートの画面のキャッシュ。アプリの中の WebView2 は、すべて同じ場所を使う。
   - `Cache\MessageCache.db`: メッセージの端末の控えで、SQLite のファイル。会話ごとに新しい順の 200 件 (仮)までを、ログインした人ごとに分けて持つ。ログアウトとアカウントの変更で、その人の分を消す。詳細は [messages.md](messages.md) の「端末の控えと更新」。
+  - `Cache\GitRepositories.json`: Git管理が前回見つけたリポジトリのフォルダのパスで、キーは `repositories` の配列。起動して最初に一覧を開くときに、探し終わる前に出すための控え。探し終えた一覧が前回と違うときに書き直す。詳細は [git.md](git.md) の「監視フォルダ」。
   - `Cache` を `Data` と分けるのは、`Data` を軽く保ち、バックアップや持ち運びの対象にキャッシュを入れないため
   - 消しても作り直されるデータは、種類ごとにフォルダを足さず、`Cache` の下に置く
 - Web 版 (MmmToolWeb)の `Data` に保存するものは [web.md](web.md) の「保存するもの」
@@ -39,7 +40,7 @@
 | `Data/CliQuickMessages.json` | CLI補助の入力欄に出す、よく使う文 (文は `label` 省略可・`text`、グループは `label`・`items`) | ローカル専用。編集画面 (CLI補助)で書くか、手で書く。無ければ何も出さず、編集画面で保存したときに作る |
 | `Data/CliFocusTriggers.json` | CLI補助で、ターミナルの出力に出たら知らせる文字列 (`text`)と、ターミナルへフォーカスも移すか (`moveToTerminal`・真偽値・項目が無ければ `true`) | ローカル専用。編集画面 (CLI補助)で書くか、手で書く。無ければ何もせず、編集画面で保存したときに作る |
 | `Data/Links.json` | リンクの構成 | ローカル専用。ID なしの入れ子。無ければ空で生成 |
-| `Data/GitSettings.json` | Git管理の監視フォルダと対象外のフォルダ、最終確認の日時。`folders` と `excluded` はフォルダのパスの配列。`fetchedAt` はリポジトリのフォルダのパスをキーにした、日時の一覧。 | ローカル専用。監視フォルダを追加する・外すとき、対象外にする・戻すとき、リモートの確認が成功したときに保存する (数秒分をまとめる) |
+| `Data/GitSettings.json` | Git管理の監視フォルダと対象外のフォルダ、探さないフォルダ名、最終確認の日時。`folders` と `excluded` はフォルダのパスの配列。`excludedNames` は探さないフォルダ名の配列で、キーが無いときは `node_modules`・`build`・`dest`。`fetchedAt` はリポジトリのフォルダのパスをキーにした、日時の一覧。 | ローカル専用。監視フォルダを追加する・外すとき、対象外にする・戻すとき、リモートの確認が成功したときに保存する (数秒分をまとめる) |
 | `Data/MmmTool.db` | 作業管理の案件・グループ・作業 (リンクは、各行の `Link` 列)・日ごとの記録・日報メモ (自分の分で、表 `WorkDayNote` の `UserId`・`Date`・`Note`)・コードマスタ (状態・進捗度・優先度の選択肢)・ノート (表 `Note` の期間・実施日 `EventDate`・タイトル・本文・重要度と、表 `NoteAttribute` のノートの種類・日程・ほかの実施日) | SQLite で、ローカルモードの保存先。DB モードでは SQL Server に保存するので使わない。表は `WorkProject`・`WorkGroup`・`WorkItem`・`WorkRecord`・`WorkDayNote`・`CodeMaster`・`Note`・`NoteAttribute` の 8 つ。削除は論理削除で残る。無ければ最初に使うときに作り、版を上げる。壊れていたら `MmmTool.broken-yyyyMMdd-HHmmss.db` へ名前を変えて残し、作り直す。詳細は [work-items.md](work-items.md)・[database.md](database.md) の「SQLite の場合」・ノートは [notes.md](notes.md) |
 | `Data/Reminders.json` | リマインダー | ローカルモードの保存先で、ID あり。DB モードでは使わない (SQL Server に保存する) |
 | `Data/ReminderStates.json` | リマインダーの日ごとの対応状態 | 同上 |

@@ -14,11 +14,12 @@ namespace MmmTool.Git.Main;
 
 /// <summary>Git 管理のページの ViewModel</summary>
 /// <param name="repository">監視フォルダの保存先</param>
+/// <param name="cache">前回見つけたリポジトリの一覧の控え</param>
 /// <param name="folderPicker">フォルダの選択</param>
 /// <param name="log">エラーのログ</param>
-public sealed partial class GitViewModel(IGitSettingsRepository repository, IFolderPickerService folderPicker, ErrorLog log) : ObservableObject, IDisposable
+public sealed partial class GitViewModel(IGitSettingsRepository repository, IGitRepositoryCache cache, IFolderPickerService folderPicker, ErrorLog log) : ObservableObject, IDisposable
 {
-    /// <summary>同時に読むリポジトリの数</summary>
+    /// <summary>1 つの枠で同時に動かす数</summary>
     /// <remarks>リポジトリが多くても PC と相手のサーバーを重くしないため</remarks>
     private const int Parallelism = 4;
 
@@ -38,12 +39,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     private readonly HashSet<string> _fetchFailed = new(StringComparer.OrdinalIgnoreCase);
 
     // 2 つの枠は破棄しない。ページを捨てたあとも、途中の処理が枠を返すため。
-    /// <summary>同時に読む数の枠</summary>
-    /// <remarks>一覧全体の更新と行の更新で共有する</remarks>
+    /// <summary>手元の読み取りを同時に動かす数の枠</summary>
+    /// <remarks>一覧全体の更新と行の更新と手元だけの読み直しで共有する</remarks>
     private readonly SemaphoreSlim _gate = new(Parallelism);
 
-    /// <summary>手元だけの読み直しで同時に読む数の枠</summary>
-    private readonly SemaphoreSlim _reloadGate = new(Parallelism);
+    /// <summary>リモートの確認を同時に動かす数の枠</summary>
+    /// <remarks>手元の読み取りを待たせないため、枠を分ける。</remarks>
+    private readonly SemaphoreSlim _fetchGate = new(Parallelism);
 
     /// <summary>更新の順番待ちか途中のリポジトリ</summary>
     /// <remarks>同じリポジトリを重ねて確認しないため</remarks>
@@ -57,6 +59,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
 
     /// <summary>確認の日時の保存を待っている途中か</summary>
     private bool _isSaveScheduled;
+
+    /// <summary>前回の控えに書いてあるリポジトリ</summary>
+    /// <remarks>
+    /// 同じ内容を書き直さないため
+    /// 控えを読んでいないときは null
+    /// </remarks>
+    private HashSet<string>? _savedRepositories;
 
     /// <summary>ページを一度開いたか</summary>
     private bool _isOpened;
@@ -115,6 +124,10 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
 
     /// <summary>操作できるか</summary>
     public bool IsIdle => !IsFetching;
+
+    /// <summary>監視フォルダの中のリポジトリを探している途中か</summary>
+    [ObservableProperty]
+    public partial bool IsSearching { get; private set; }
 
     /// <summary>一覧が空のときの案内</summary>
     /// <remarks>行があれば空文字</remarks>
@@ -298,6 +311,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         {
             Folders = [.. _settings.Folders],
             Excluded = [.. _settings.Excluded],
+            ExcludedNames = [.. _settings.ExcludedNames],
             FetchedAt = _settings.FetchedAt
                 .Where(p => _settings.Folders.Any(f => IsSameOrInside(f, p.Key)))
                 .ToDictionary(),
@@ -411,10 +425,42 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
 
         var folders = _settings.Folders.ToList();
         var excluded = _settings.Excluded.ToList();
-        var roots = await Task.Run(
-            () => folders.Select(f => GitTreeNode.Build(f, GitRepositoryFinder.Find(
-                f, d => excluded.Any(e => IsSameOrInside(e, d)), cancellationToken))).ToList(),
-            cancellationToken);
+        var excludedNames = new HashSet<string>(_settings.ExcludedNames, StringComparer.OrdinalIgnoreCase);
+        // 監視フォルダは利用者が選んだものなので、探さない名前でも探す
+        bool IsExcluded(string directory)
+            => (excludedNames.Contains(Path.GetFileName(directory)) && !folders.Contains(directory, StringComparer.OrdinalIgnoreCase))
+                || excluded.Any(e => IsSameOrInside(e, directory));
+
+        // 最初は前回の一覧をすぐ出し、探している間もその行を読む
+        var shownEarly = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var earlyRead = Task.CompletedTask;
+        if (_roots.Count == 0 && folders.Count > 0 && await LoadCachedRepositoriesAsync(folders, IsExcluded, cancellationToken) is { Count: > 0 } cached)
+        {
+            _roots = await Task.Run(() => BuildRoots(folders, cached), cancellationToken);
+            CreateRows();
+            ShowRows();
+            var cachedRows = _rowsByNode.Values.Where(r => r.Node.IsRepository).ToList();
+            shownEarly.UnionWith(cachedRows.Select(r => r.FullPath));
+            earlyRead = UpdateRowsAsync(client, cachedRows, fetch, allowPrompt, fetchWithoutUpstream: false, cancellationToken);
+        }
+
+        IsSearching = true;
+        List<string> found;
+        List<GitTreeNode> roots;
+        try
+        {
+            (found, roots) = await Task.Run(() =>
+            {
+                var repositories = folders.SelectMany(f => GitRepositoryFinder.Find(f, IsExcluded, cancellationToken)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                return (repositories, BuildRoots(folders, repositories));
+            }, cancellationToken);
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+        await SaveCachedRepositoriesAsync(found, cancellationToken);
+
         // 構成が同じなら行を使い回して、選んだ行とスクロールの位置を保つ
         if (!CanKeepRows(roots))
         {
@@ -423,8 +469,79 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
         }
         ShowRows();
 
-        var targets = _rowsByNode.Values.Where(r => r.Node.IsRepository).ToList();
-        await UpdateRowsAsync(client, targets, fetch, allowPrompt, fetchWithoutUpstream: false, cancellationToken);
+        var targets = _rowsByNode.Values.Where(r => r.Node.IsRepository && !shownEarly.Contains(r.FullPath)).ToList();
+        await Task.WhenAll(
+            earlyRead,
+            UpdateRowsAsync(client, targets, fetch, allowPrompt, fetchWithoutUpstream: false, cancellationToken));
+    }
+
+    /// <summary>見つけたリポジトリから監視フォルダごとの階層を作る</summary>
+    /// <param name="folders">監視フォルダ</param>
+    /// <param name="repositories">見つけたリポジトリ</param>
+    /// <returns>監視フォルダごとの階層</returns>
+    private static List<GitTreeNode> BuildRoots(IEnumerable<string> folders, IReadOnlyList<string> repositories)
+        => [.. folders.Select(f => GitTreeNode.Build(f, repositories.Where(r => IsSameOrInside(f, r))))];
+
+    /// <summary>控えから今もあるリポジトリを返す</summary>
+    /// <param name="folders">監視フォルダ</param>
+    /// <param name="isExcluded">対象外のフォルダか</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>リポジトリのフォルダのフルパスの一覧</returns>
+    /// <remarks>今の監視フォルダの中にあり、対象外でなく、フォルダが残っているものだけを返す。</remarks>
+    private async Task<List<string>> LoadCachedRepositoriesAsync(List<string> folders, Func<string, bool> isExcluded, CancellationToken cancellationToken)
+    {
+        var saved = await cache.LoadAsync(cancellationToken);
+        _savedRepositories = new HashSet<string>(saved, StringComparer.OrdinalIgnoreCase);
+        // 探すときと同じ結果になるよう、監視フォルダまでの途中のフォルダも対象外かを見る
+        bool IsReachable(string repository)
+        {
+            for (var directory = repository; directory is not null; directory = Path.GetDirectoryName(directory))
+            {
+                if (isExcluded(directory))
+                {
+                    return false;
+                }
+                if (folders.Contains(directory, StringComparer.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        return await Task.Run(
+            () => saved.Where(r => IsReachable(r) && Directory.Exists(r)).ToList(),
+            cancellationToken);
+    }
+
+    /// <summary>リポジトリの一覧の控えを書き直す</summary>
+    /// <param name="found">見つけたリポジトリ</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>書き込みの完了を表すタスク</returns>
+    /// <remarks>
+    /// 前回の控えと違うときだけ書く。
+    /// 項目を切り替えるたびに書き直さないため。
+    /// 書けなくても動けるので、画面には出さずログに残す。
+    /// </remarks>
+    private async Task SaveCachedRepositoriesAsync(List<string> found, CancellationToken cancellationToken)
+    {
+        if (_savedRepositories is not null && _savedRepositories.SetEquals(found))
+        {
+            return;
+        }
+
+        try
+        {
+            await cache.SaveAsync(found, cancellationToken);
+            _savedRepositories = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
+        }
+        catch (DataFileException ex)
+        {
+            if (_logged.Add($"cache|{ex.Message}"))
+            {
+                log.Write("リポジトリの一覧の控えを保存できませんでした", ex);
+            }
+        }
     }
 
     /// <summary>リポジトリの行を読み直す</summary>
@@ -436,7 +553,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>読み直しの完了を表すタスク</returns>
     /// <remarks>
-    /// サーバーの応答を待たずに手元の状態が出るよう、全部の行の手元を読んでからリモートを確認する。
+    /// 手元を読み終えた行から、すぐリモートを確認する。
     /// 手元だけの読み直しは利用者の操作ではないので、ボタンは押せるままにする。
     /// </remarks>
     private async Task UpdateRowsAsync(GitClient client, List<GitRow> rows, bool fetch, bool allowPrompt, bool fetchWithoutUpstream, CancellationToken cancellationToken)
@@ -451,8 +568,9 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
                 row.IsBusy = true;
             }
         }
-        // 手元だけの読み直しは、順番を待っている確認の後ろに並ばせない
-        var gate = fetch ? _gate : _reloadGate;
+
+        object? indexed = null;
+        Dictionary<string, GitRow> rowsByPath = [];
 
         void Finish(GitRow row)
         {
@@ -462,12 +580,29 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
                 row.IsBusy = false;
                 OnPropertyChanged(nameof(CanEditFolders));
             }
+
+            // 途中で一覧を作り直したときは、終わった行からすぐ今の行へ表示を移す
+            // 行の更新が持っている行は、手元だけの読み直しの結果で上書きしない
+            if (_rowsByNode.GetValueOrDefault(row.Node) == row || (!fetch && _busy.Contains(row.FullPath)))
+            {
+                return;
+            }
+            if (indexed != _rowsByNode)
+            {
+                indexed = _rowsByNode;
+                rowsByPath = _rowsByNode.Values.DistinctBy(r => r.FullPath).ToDictionary(r => r.FullPath);
+            }
+            if (rowsByPath.TryGetValue(row.FullPath, out var now))
+            {
+                now.CopyFrom(row);
+                now.IsBusy = _busy.Contains(row.FullPath);
+            }
         }
 
-        var needsFetch = await Task.WhenAll(targets.Select(async row =>
+        await Task.WhenAll(targets.Select(async row =>
         {
             var needs = false;
-            await RunInGateAsync(gate, async () =>
+            await RunInGateAsync(_gate, async () =>
             {
                 // 手元だけの読み直しは、行の更新が出している途中の輪を変えない
                 if (fetch || !_busy.Contains(row.FullPath))
@@ -487,38 +622,18 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IFol
                     row.ShowProblem(FetchFailedText);
                 }
             }, cancellationToken);
-            if (!needs)
+            // 手元の読み取りが終わった行から、すぐリモートの確認に進む
+            if (needs)
             {
-                Finish(row);
+                await RunInGateAsync(_fetchGate, async () =>
+                {
+                    row.IsFetchingRemote = true;
+                    await FetchRowAsync(client, row, allowPrompt, cancellationToken);
+                    row.IsFetchingRemote = false;
+                }, cancellationToken);
             }
-            return needs;
-        }).ToList());
-
-        await Task.WhenAll(targets.Where((_, i) => needsFetch[i]).Select(async row =>
-        {
-            await RunInGateAsync(gate, async () =>
-            {
-                row.IsFetchingRemote = true;
-                await FetchRowAsync(client, row, allowPrompt, cancellationToken);
-                row.IsFetchingRemote = false;
-            }, cancellationToken);
             Finish(row);
         }).ToList());
-
-        // 途中で一覧を作り直したときは、今の行へ表示を移す
-        var stale = targets.Where(r => _rowsByNode.GetValueOrDefault(r.Node) != r).ToList();
-        if (stale.Count > 0)
-        {
-            var current = _rowsByNode.Values.DistinctBy(r => r.FullPath).ToDictionary(r => r.FullPath);
-            foreach (var row in stale)
-            {
-                if (current.TryGetValue(row.FullPath, out var now))
-                {
-                    now.CopyFrom(row);
-                    now.IsBusy = _busy.Contains(row.FullPath);
-                }
-            }
-        }
     }
 
     /// <summary>同時に動かす数の枠の中で処理する</summary>
