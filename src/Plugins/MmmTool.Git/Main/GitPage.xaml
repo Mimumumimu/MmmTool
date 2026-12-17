@@ -68,6 +68,15 @@
                     ToolTipService.ToolTip="手元の状態を読み取り中"
                     Visibility="{x:Bind LocalRingVisibility, Mode=OneWay}" />
                 <FontIcon
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE823;"
+                    ToolTipService.ToolTip="手元の読み取りの順番待ち"
+                    Visibility="{x:Bind LocalWaitVisibility, Mode=OneWay}" />
+                <FontIcon
                     Grid.Column="2"
                     Margin="0,0,8,0"
                     VerticalAlignment="Center"
@@ -80,6 +89,40 @@
 
         <DataTemplate x:Key="ChangedCell" x:DataType="local:GitRow">
             <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing
+                    Grid.Column="1"
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind IsCounting, Mode=OneWay}"
+                    ToolTipService.ToolTip="未コミットを数えています"
+                    Visibility="{x:Bind CountRingVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE823;"
+                    ToolTipService.ToolTip="未コミットを数える順番待ち"
+                    Visibility="{x:Bind CountWaitVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="2"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                    Glyph="&#xE7BA;"
+                    ToolTipService.ToolTip="{x:Bind CountProblem, Mode=OneWay}"
+                    Visibility="{x:Bind CountProblemVisibility, Mode=OneWay}" />
                 <TextBlock
                     Opacity="{x:Bind ChangedOpacity, Mode=OneWay}"
                     Style="{StaticResource CellTextStyle}"
@@ -122,6 +165,15 @@
                     IsActive="{x:Bind IsFetchingRemote, Mode=OneWay}"
                     ToolTipService.ToolTip="リモートを確認中 (fetch)"
                     Visibility="{x:Bind RemoteRingVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE823;"
+                    ToolTipService.ToolTip="リモートの確認 (fetch)の順番待ち"
+                    Visibility="{x:Bind RemoteWaitVisibility, Mode=OneWay}" />
             </Grid>
         </DataTemplate>
 
@@ -186,7 +238,7 @@
                 Width="20"
                 Height="20"
                 VerticalAlignment="Center"
-                IsActive="{x:Bind ViewModel.IsFetching, Mode=OneWay}" />
+                IsActive="{x:Bind ViewModel.IsChecking, Mode=OneWay}" />
             <DropDownButton Grid.Column="2" VerticalAlignment="Center" Content="監視フォルダ">
                 <DropDownButton.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">

@@ -53,7 +53,8 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public partial bool IsBusy { get; set; }
 
     /// <summary>この行の更新を始められるか</summary>
-    public bool CanUpdate => !IsBusy;
+    /// <remarks>この行を読むか確認するか数える間は始められない</remarks>
+    public bool CanUpdate => !IsBusy && !IsWaitingLocal && !IsReadingLocal && !IsWaitingRemote && !IsFetchingRemote && !IsWaitingCount && !IsCounting;
 
     /// <summary>行の更新ボタンの表示</summary>
     /// <remarks>下にリポジトリが無い行には出さない</remarks>
@@ -61,7 +62,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
 
     /// <summary>手元の状態を読んでいる途中か</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LocalRingVisibility), nameof(BranchDisplay))]
+    [NotifyPropertyChangedFor(nameof(LocalRingVisibility), nameof(BranchDisplay), nameof(CanUpdate))]
     public partial bool IsReadingLocal { get; set; }
 
     /// <summary>手元の読み取りの輪の表示</summary>
@@ -69,11 +70,52 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
 
     /// <summary>リモートを確認している途中か</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RemoteRingVisibility), nameof(BehindDisplay), nameof(BehindDisplayOpacity))]
+    [NotifyPropertyChangedFor(nameof(RemoteRingVisibility), nameof(BehindDisplay), nameof(BehindDisplayOpacity), nameof(CanUpdate))]
     public partial bool IsFetchingRemote { get; set; }
 
     /// <summary>リモートの確認の輪の表示</summary>
     public Visibility RemoteRingVisibility => IsFetchingRemote ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>手元の読み取りの順番を待っているか</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LocalWaitVisibility), nameof(CanUpdate))]
+    public partial bool IsWaitingLocal { get; set; }
+
+    /// <summary>手元の読み取りの順番待ちの印の表示</summary>
+    public Visibility LocalWaitVisibility => IsWaitingLocal ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>リモートの確認の順番を待っているか</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoteWaitVisibility), nameof(CanUpdate))]
+    public partial bool IsWaitingRemote { get; set; }
+
+    /// <summary>リモートの確認の順番待ちの印の表示</summary>
+    public Visibility RemoteWaitVisibility => IsWaitingRemote ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>未コミットを数えている途中か</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountRingVisibility), nameof(CanUpdate))]
+    public partial bool IsCounting { get; set; }
+
+    /// <summary>未コミットを数える輪の表示</summary>
+    public Visibility CountRingVisibility => IsCounting ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>未コミットを数える順番を待っているか</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountWaitVisibility), nameof(CanUpdate))]
+    public partial bool IsWaitingCount { get; set; }
+
+    /// <summary>未コミットを数える順番待ちの印の表示</summary>
+    public Visibility CountWaitVisibility => IsWaitingCount ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>未コミットを数えられなかった理由</summary>
+    /// <remarks>数えられたときは空文字</remarks>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CountProblemVisibility))]
+    public partial string CountProblem { get; private set; } = "";
+
+    /// <summary>数えられなかった印の表示</summary>
+    public Visibility CountProblemVisibility => CountProblem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>今のブランチの表示</summary>
     [ObservableProperty]
@@ -145,7 +187,6 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public void Show(GitRepositoryStatus status)
     {
         (BranchText, BranchNote) = Branch(status);
-        (ChangedText, ChangedOpacity) = Count(status.ChangedFiles);
         (AheadText, AheadOpacity) = Count(status.Ahead);
         (BehindText, BehindOpacity) = Count(status.Behind);
         CommitText = status.LastCommitAt is { } at
@@ -153,15 +194,39 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
             : "コミットなし";
     }
 
+    /// <summary>未コミットの数を表示にする</summary>
+    /// <param name="count">未コミットのファイルの数</param>
+    public void ShowChanged(int count)
+    {
+        (ChangedText, ChangedOpacity) = Count(count);
+        CountProblem = "";
+    }
+
+    /// <summary>未コミットを数えられなかった理由を出す</summary>
+    /// <param name="message">理由</param>
+    /// <remarks>前に数えた件数は残す</remarks>
+    public void ShowCountProblem(string message) => CountProblem = message;
+
     /// <summary>前の行の表示を引き継ぐ</summary>
     /// <param name="old">同じフォルダの前の行</param>
     public void CopyFrom(GitRow old)
     {
+        CopyStatusFrom(old);
+        (ChangedText, ChangedOpacity, CountProblem) = (old.ChangedText, old.ChangedOpacity, old.CountProblem);
+        (IsWaitingCount, IsCounting) = (old.IsWaitingCount, old.IsCounting);
+    }
+
+    /// <summary>前の行の未コミット以外の表示を引き継ぐ</summary>
+    /// <param name="old">同じフォルダの前の行</param>
+    /// <remarks>未コミットは数える処理が今の行へ直接書くので写さない</remarks>
+    public void CopyStatusFrom(GitRow old)
+    {
         (BranchText, BranchNote, CommitText) = (old.BranchText, old.BranchNote, old.CommitText);
-        (ChangedText, ChangedOpacity) = (old.ChangedText, old.ChangedOpacity);
         (AheadText, AheadOpacity) = (old.AheadText, old.AheadOpacity);
         (BehindText, BehindOpacity) = (old.BehindText, old.BehindOpacity);
         CheckedText = old.CheckedText;
+        (IsWaitingLocal, IsReadingLocal) = (old.IsWaitingLocal, old.IsReadingLocal);
+        (IsWaitingRemote, IsFetchingRemote) = (old.IsWaitingRemote, old.IsFetchingRemote);
     }
 
     /// <summary>リモートの確認が成功した日時を出す</summary>
