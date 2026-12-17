@@ -1,9 +1,12 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using MmmSdk.Core.Components.Git;
 using MmmSdk.Core.Utilities;
+using MmmSdk.WinUI.Components.Clipboards;
 using MmmSdk.WinUI.Controls;
 
 namespace MmmTool.Git.Main;
@@ -11,21 +14,80 @@ namespace MmmTool.Git.Main;
 /// <summary>Git 管理のページ</summary>
 public sealed partial class GitPage : Page
 {
-    /// <summary>ファイルの一覧に出す数の上限</summary>
-    private const int MaxFiles = 200;
+    /// <summary>ファイルの一覧の幅</summary>
+    private const double FileListWidth = 560;
+
+    /// <summary>ファイルの一覧の高さ</summary>
+    private const double FileListHeight = 400;
+
+    /// <summary>ウィンドウが小さいときに縮める下限</summary>
+    private const double FileListMinSize = 160;
+
+    /// <summary>ファイルの一覧の左右に要る余白</summary>
+    /// <remarks>ポップアップの内側の余白と枠の分</remarks>
+    private const double FileListSideSpace = 48;
+
+    /// <summary>ファイルの一覧の上下に要る余白</summary>
+    /// <remarks>ポップアップの内側の余白と枠と下のボタンの分</remarks>
+    private const double FileListVerticalSpace = 96;
+
+    /// <summary>クリップボード</summary>
+    private readonly IClipboardService _clipboard;
+
+    /// <summary>リポジトリの列の自動の幅の下限</summary>
+    private const double NameMinWidth = 280;
+
+    /// <summary>リポジトリの列の自動の幅の上限</summary>
+    /// <remarks>固定の列なので、広げすぎるとほかの列が見えなくなる。</remarks>
+    private const double NameMaxWidth = 480;
+
+    /// <summary>ブランチの列の幅</summary>
+    private const double BranchWidth = 240;
+
+    /// <summary>リポジトリの列</summary>
+    private readonly TreeGridColumn _nameColumn;
+
+    /// <summary>利用者がリポジトリの列の幅を変えたか</summary>
+    /// <remarks>変えたあとは自動で直さない</remarks>
+    private bool _isNameResized;
+
+    /// <summary>名前の幅の測定に使う部品</summary>
+    private readonly TextBlock _measurer = new();
+
+    /// <summary>リポジトリの列を広げても残すほかの列の幅</summary>
+    private const double OtherColumnsMinWidth = 120;
+
+    /// <summary>名前の幅を測った行の集まり</summary>
+    /// <remarks>開閉のたびに測り直さないため</remarks>
+    private IEnumerable<GitRow>? _measuredRows;
+
+    /// <summary>測った名前に必要な幅</summary>
+    private double _namesWidth;
 
     /// <summary>ウィンドウに戻ったかの見張り</summary>
     private InputActivationListener? _activation;
 
     /// <summary>ページを作る</summary>
     /// <param name="provider">ViewModel の持ち主</param>
-    public GitPage(GitViewModelProvider provider)
+    /// <param name="clipboard">クリップボード</param>
+    public GitPage(GitViewModelProvider provider, IClipboardService clipboard)
     {
+        _clipboard = clipboard;
         ViewModel = provider.ViewModel;
         InitializeComponent();
 
-        TreeGrid.Columns.Add(Column("Name", "リポジトリ", 280, "NameCell", frozen: true, tree: true));
-        TreeGrid.Columns.Add(Column("Branch", "今のブランチ (branch)", 240, "BranchCell"));
+        _nameColumn = Column("Name", "リポジトリ", NameMinWidth, "NameCell", frozen: true, tree: true);
+        _nameColumn.IsResizable = true;
+        TreeGrid.Columns.Add(_nameColumn);
+        var branchColumn = Column("Branch", "今のブランチ (branch)", BranchWidth, "BranchCell");
+        branchColumn.IsResizable = true;
+        TreeGrid.Columns.Add(branchColumn);
+        TreeGrid.ColumnResized += OnColumnResized;
+        TreeGrid.ColumnWidthResetRequested += OnColumnWidthResetRequested;
+        TreeGrid.SizeChanged += (_, _) => FitNameColumn();
+        // 表のセルの文字と同じ字形で測る
+        _measurer.FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"];
+        _measurer.FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"];
         TreeGrid.Columns.Add(Column("Changed", "未コミット (commit)", 140, "ChangedCell"));
         TreeGrid.Columns.Add(Column("Ahead", "未送信 (push)", 120, "AheadCell"));
         TreeGrid.Columns.Add(Column("Behind", "更新あり (fetch)", 130, "BehindCell"));
@@ -80,15 +142,94 @@ public sealed partial class GitPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         StopWatching();
+        // Loaded が続けて来ても、二重に受けない
+        ViewModel.RowsShown -= OnRowsShown;
         _activation = InputActivationListener.GetForWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
         _activation.InputActivationChanged += OnActivationChanged;
+        ViewModel.RowsShown += OnRowsShown;
+        // 起動時の読み取りで、行がもうあることがある
+        FitNameColumn();
         ViewModel.OpenAsync().Forget();
+    }
+
+    /// <summary>行を出し直したらリポジトリの列の幅を合わせる</summary>
+    /// <param name="sender">ViewModel</param>
+    /// <param name="e">イベントの内容</param>
+    private void OnRowsShown(object? sender, EventArgs e) => FitNameColumn();
+
+    /// <summary>リポジトリの列の幅をいちばん長い名前に合わせる</summary>
+    /// <remarks>
+    /// 開閉で幅が動かないよう、閉じている階層の行も測る。
+    /// 利用者が幅を変えたあとは表が狭くなって収まらないときだけ縮める。
+    /// </remarks>
+    private void FitNameColumn()
+    {
+        var width = _isNameResized ? _nameColumn.Width : Math.Min(NamesWidth(), NameMaxWidth);
+        // 固定の列が表より広いと、右端のつまみが画面の外に出て戻せない
+        if (TreeGrid.ActualWidth > 0)
+        {
+            width = Math.Min(width, Math.Max(OtherColumnsMinWidth, TreeGrid.ActualWidth - OtherColumnsMinWidth));
+        }
+
+        if (Math.Abs(_nameColumn.Width - width) >= 1)
+        {
+            _nameColumn.Width = width;
+            TreeGrid.RefreshColumnWidths();
+        }
+    }
+
+    /// <summary>全部の行の名前が収まる幅を返す</summary>
+    /// <returns>下限以上の幅</returns>
+    private double NamesWidth()
+    {
+        var rows = ViewModel.AllRows;
+        if (ReferenceEquals(rows, _measuredRows))
+        {
+            return _namesWidth;
+        }
+
+        _measuredRows = rows;
+        _namesWidth = NameMinWidth;
+        foreach (var row in rows)
+        {
+            _measurer.Text = row.Name;
+            _measurer.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            // 字下げ・開閉ボタン・アイコン・間隔と余白の分を足す
+            _namesWidth = Math.Max(_namesWidth, Math.Ceiling(_measurer.DesiredSize.Width + (row.Level * TreeGrid.IndentWidth) + 72));
+        }
+        return _namesWidth;
+    }
+
+    /// <summary>利用者が変えた幅は自動で直さない</summary>
+    /// <param name="sender">表</param>
+    /// <param name="e">イベントの内容</param>
+    private void OnColumnResized(object? sender, TreeGridColumnEventArgs e) => _isNameResized |= e.Column == _nameColumn;
+
+    /// <summary>境目のダブルクリックで元の幅に戻す</summary>
+    /// <param name="sender">表</param>
+    /// <param name="e">イベントの内容</param>
+    private void OnColumnWidthResetRequested(object? sender, TreeGridColumnEventArgs e)
+    {
+        if (e.Column == _nameColumn)
+        {
+            _isNameResized = false;
+            FitNameColumn();
+        }
+        else
+        {
+            e.Column.Width = BranchWidth;
+            TreeGrid.RefreshColumnWidths();
+        }
     }
 
     /// <summary>表示をやめたら見張りをやめる</summary>
     /// <param name="sender">ページ</param>
     /// <param name="e">イベントの内容</param>
-    private void OnUnloaded(object sender, RoutedEventArgs e) => StopWatching();
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.RowsShown -= OnRowsShown;
+        StopWatching();
+    }
 
     /// <summary>ウィンドウの見張りをやめる</summary>
     private void StopWatching()
@@ -130,43 +271,58 @@ public sealed partial class GitPage : Page
     private async Task ShowChangesAsync(FrameworkElement button, GitRow row)
     {
         var changes = await ViewModel.ReadChangesAsync(row);
-        // 読んでいる間にページを移ったら出さない
-        if (!button.IsLoaded)
+        // 件数が多いと組み立てに時間がかかるので、画面のスレッドの外で行う
+        var text = changes is null
+            ? "読めませんでした"
+            : await Task.Run(() => string.Join(Environment.NewLine, changes.GroupBy(c => c.Kind).OrderBy(g => g.Key)
+                .SelectMany(g => g.Select(c => $"  {c.Path}").Prepend(KindName(g.Key)))));
+        // 読んでいる間にページを移ったときと、行が入れ替わったときは出さない
+        if (!button.IsLoaded || TreeGridView.GetRow(button) != row)
         {
             return;
         }
 
-        var list = new StackPanel { Spacing = 4 };
-        if (changes is null)
+        // ウィンドウが小さいときは、下のボタンが切れない大きさに縮める
+        var window = XamlRoot.Size;
+        var box = new TextBox
         {
-            list.Children.Add(new TextBlock { Text = "読めませんでした" });
-        }
-        else
+            Width = Math.Min(FileListWidth, Math.Max(FileListMinSize, window.Width - FileListSideSpace)),
+            Height = Math.Min(FileListHeight, Math.Max(FileListMinSize, window.Height - FileListVerticalSpace)),
+            IsReadOnly = true,
+            // 表はクリックでフォーカスを移さない設定で、開いた先にも引き継がれる。フォーカスが無いと文字を選べない
+            AllowFocusOnInteraction = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.NoWrap,
+            FontFamily = new FontFamily("BIZ UDGothic, MS Gothic, Consolas"),
+            Text = text,
+        };
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Visible);
+        ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Visible);
+
+        var copy = new Button { Content = "すべてコピー", HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = changes is not null };
+        copy.Click += (_, _) =>
         {
-            var shown = 0;
-            foreach (var group in changes.GroupBy(c => c.Kind).OrderBy(g => g.Key))
+            try
             {
-                if (shown >= MaxFiles)
-                {
-                    break;
-                }
-
-                list.Children.Add(new TextBlock { Text = KindName(group.Key), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-                foreach (var change in group.Take(MaxFiles - shown))
-                {
-                    list.Children.Add(new TextBlock { Text = change.Path, Margin = new Thickness(12, 0, 0, 0), TextWrapping = TextWrapping.Wrap });
-                    shown++;
-                }
+                _clipboard.SetText(text);
             }
-            if (changes.Count > shown)
+            catch (COMException)
             {
-                list.Children.Add(new TextBlock { Text = $"ほか {changes.Count - shown} 件" });
+                // クリップボードは他のアプリが使っていると書けない。もう一度押せるようにする
+                copy.Content = "コピーできませんでした";
+                return;
             }
-        }
+            copy.Content = "すべてコピー";
+        };
 
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(box);
+        content.Children.Add(copy);
         var flyout = new Flyout
         {
-            Content = new ScrollViewer { Content = list, MaxHeight = 400, MinWidth = 320, Padding = new Thickness(0, 0, 12, 0) },
+            Content = content,
+            AllowFocusOnInteraction = true,
+            FlyoutPresenterStyle = (Style)Resources["FileListFlyoutStyle"],
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
         };
         flyout.ShowAt(button);

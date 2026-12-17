@@ -125,6 +125,12 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <summary>操作できるか</summary>
     public bool IsIdle => !IsFetching;
 
+    /// <summary>行を出し直した</summary>
+    public event EventHandler? RowsShown;
+
+    /// <summary>閉じている階層も含めた全部の行</summary>
+    public IEnumerable<GitRow> AllRows => _rowsByNode.Values;
+
     /// <summary>監視フォルダの中のリポジトリを探している途中か</summary>
     [ObservableProperty]
     public partial bool IsSearching { get; private set; }
@@ -427,8 +433,9 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
         var excluded = _settings.Excluded.ToList();
         var excludedNames = new HashSet<string>(_settings.ExcludedNames, StringComparer.OrdinalIgnoreCase);
         // 監視フォルダは利用者が選んだものなので、探さない名前でも探す
+        var watchFolders = TrimmedPaths(folders);
         bool IsExcluded(string directory)
-            => (excludedNames.Contains(Path.GetFileName(directory)) && !folders.Contains(directory, StringComparer.OrdinalIgnoreCase))
+            => (excludedNames.Contains(Path.GetFileName(directory)) && !watchFolders.Contains(Path.TrimEndingDirectorySeparator(directory)))
                 || excluded.Any(e => IsSameOrInside(e, directory));
 
         // 最初は前回の一覧をすぐ出し、探している間もその行を読む
@@ -482,6 +489,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     private static List<GitTreeNode> BuildRoots(IEnumerable<string> folders, IReadOnlyList<string> repositories)
         => [.. folders.Select(f => GitTreeNode.Build(f, repositories.Where(r => IsSameOrInside(f, r))))];
 
+    /// <summary>末尾の区切りを除いたパスの集まりを返す</summary>
+    /// <param name="paths">フォルダのパス</param>
+    /// <returns>大文字と小文字を区別しない集まり</returns>
+    /// <remarks>監視フォルダは末尾に区切りが付いて保存されていることがあるため</remarks>
+    private static HashSet<string> TrimmedPaths(IEnumerable<string> paths)
+        => paths.Select(Path.TrimEndingDirectorySeparator).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>控えから今もあるリポジトリを返す</summary>
     /// <param name="folders">監視フォルダ</param>
     /// <param name="isExcluded">対象外のフォルダか</param>
@@ -493,15 +507,16 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
         var saved = await cache.LoadAsync(cancellationToken);
         _savedRepositories = new HashSet<string>(saved, StringComparer.OrdinalIgnoreCase);
         // 探すときと同じ結果になるよう、監視フォルダまでの途中のフォルダも対象外かを見る
+        var watchFolders = TrimmedPaths(folders);
         bool IsReachable(string repository)
         {
-            for (var directory = repository; directory is not null; directory = Path.GetDirectoryName(directory))
+            for (var directory = Path.TrimEndingDirectorySeparator(repository); directory is not null; directory = Path.GetDirectoryName(directory))
             {
                 if (isExcluded(directory))
                 {
                     return false;
                 }
-                if (folders.Contains(directory, StringComparer.OrdinalIgnoreCase))
+                if (watchFolders.Contains(directory))
                 {
                     return true;
                 }
@@ -788,6 +803,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
             }
         }
         TreeGridRowSync.Sync(Rows, visible);
+        RowsShown?.Invoke(this, EventArgs.Empty);
         HasNoFolders = _settings.Folders.Count == 0;
 
         EmptyMessage = _settings.Folders.Count == 0 ? "監視フォルダを追加すると、中の Git リポジトリが表示されます。"
