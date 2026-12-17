@@ -72,7 +72,7 @@ public sealed partial class ReminderBulkInputViewModel : ObservableObject
         _channelLoader = channelLoader;
         _time = time;
 
-        HourRows = [.. Enumerable.Range(0, 24).Select(hour => new ReminderBulkHourRow(
+        HourRows = (ReminderBulkHourRow[])[.. Enumerable.Range(0, 24).Select(hour => new ReminderBulkHourRow(
             hour, new ReminderBulkSlot(new TimeOnly(hour, 0)), new ReminderBulkSlot(new TimeOnly(hour, 30))))];
         foreach (var row in HourRows)
         {
@@ -80,7 +80,7 @@ public sealed partial class ReminderBulkInputViewModel : ObservableObject
             row.HalfPast.PropertyChanged += OnSlotChanged;
         }
 
-        LeadOptions = [.. ReminderBulkLead.Minutes.Select(minutes => new ReminderBulkLeadOption(minutes, minutes == 0 ? "ちょうど" : $"{minutes} 分前"))];
+        LeadOptions = (ReminderBulkLeadOption[])[.. ReminderBulkLead.Minutes.Select(minutes => new ReminderBulkLeadOption(minutes, minutes == 0 ? "ちょうど" : $"{minutes} 分前"))];
         // 前回選んだ内容を初期値にする (毎回選び直す手間を省くため)
         SelectedLead = LeadOptions.First(option => option.Minutes == settings.BulkLeadMinutes);
         IsSpeak = settings.BulkIsSpeak;

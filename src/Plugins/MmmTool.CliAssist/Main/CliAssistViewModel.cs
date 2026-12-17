@@ -171,7 +171,7 @@ public sealed partial class CliAssistViewModel : ObservableObject
         try
         {
             await _settings.SaveTabsAsync(
-                [.. Sessions.Select(session => session.WorkingDirectory)],
+                (string[])[.. Sessions.Select(session => session.WorkingDirectory)],
                 SelectedSession.WorkingDirectory);
         }
         catch (DataFileException ex)
@@ -183,7 +183,7 @@ public sealed partial class CliAssistViewModel : ObservableObject
     /// <summary>全タブのタブ名を付け直す</summary>
     private void RefreshSessionTitles()
     {
-        var titles = SessionDirectory.CreateTitles([.. Sessions.Select(session => session.WorkingDirectory)]);
+        var titles = SessionDirectory.CreateTitles((string[])[.. Sessions.Select(session => session.WorkingDirectory)]);
         for (var i = 0; i < Sessions.Count; i++)
         {
             Sessions[i].Title = titles[i];

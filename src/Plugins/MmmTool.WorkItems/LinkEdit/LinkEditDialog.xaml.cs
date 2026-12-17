@@ -77,7 +77,7 @@ public sealed partial class LinkEditDialog : ContentDialog
         var deferral = args.GetDeferral();
         try
         {
-            var error = await _save!([.. _rows.Select(row => new WorkLink(row.Path, row.Name))]);
+            var error = await _save!((WorkLink[])[.. _rows.Select(row => new WorkLink(row.Path, row.Name))]);
             if (error is not null)
             {
                 ShowError(error);

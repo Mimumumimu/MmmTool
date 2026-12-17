@@ -682,7 +682,7 @@ public sealed partial class MessagesViewModel(
 
         IsNamingGroup = false;
         _existingMemberCount = summary.Readers.Count + 1;
-        return LoadMemberCandidatesAsync([.. summary.Readers.Select(reader => reader.UserId)]);
+        return LoadMemberCandidatesAsync((int[])[.. summary.Readers.Select(reader => reader.UserId)]);
     }
 
     /// <summary>複数の人を選ぶ画面に入り、選べる人を読む</summary>
@@ -956,7 +956,7 @@ public sealed partial class MessagesViewModel(
 
             IsSkeletonVisible = false;
             MergeNewest(newest.Take(MessageSync.PageSize).Reverse().ToList(), newest.Count > MessageSync.PageSize);
-            await sync.WriteCachedMessagesAsync(conversationId, [.. Messages.Select(item => item.Source)]);
+            await sync.WriteCachedMessagesAsync(conversationId, (ChatMessage[])[.. Messages.Select(item => item.Source)]);
             ReportRead();
         }
         catch (DataFileException ex)
@@ -1107,7 +1107,7 @@ public sealed partial class MessagesViewModel(
         {
             ScrollToEndRequested?.Invoke(true);
         }
-        sync.WriteCachedMessagesAsync(_conversationId, [.. Messages.Select(item => item.Source)]).Forget();
+        sync.WriteCachedMessagesAsync(_conversationId, (ChatMessage[])[.. Messages.Select(item => item.Source)]).Forget();
         ReportRead();
     });
 

@@ -106,7 +106,7 @@ public sealed class MessagesStartup(
             NotificationSourceKey,
             NotificationOrder,
             "メッセージ",
-            [.. fresh.Select(message => new NotificationItem(HeadingOf(message), Detail: FirstLine(message.Body)))],
+            (NotificationItem[])[.. fresh.Select(message => new NotificationItem(HeadingOf(message), Detail: FirstLine(message.Body)))],
             OnClicked: () => dispatcher.TryEnqueue(
                 // 通知ウィンドウが閉じている最中に別のウィンドウを操作しないよう、閉じ終わってから開く
                 DispatcherQueuePriority.Low, () => OpenConversation(first))));

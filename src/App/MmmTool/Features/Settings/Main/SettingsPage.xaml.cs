@@ -34,7 +34,7 @@ public sealed partial class SettingsPage : Page
     public SettingsPage(SettingsViewModel viewModel, IEnumerable<SettingsSection> sections, FeatureService features, IServiceProvider services)
     {
         ViewModel = viewModel;
-        _sections = [.. sections];
+        _sections = (MmmSdk.WinUI.Components.Pages.SettingsSection[])[.. sections];
         _features = features;
         _services = services;
         InitializeComponent();

@@ -54,7 +54,7 @@ public sealed class NotesEventStartup(
             NotificationSourceKey,
             NotificationOrder,
             "今日実施のノート",
-            [.. notes.Select(note => new NotificationItem(note.Title))],
+            (NotificationItem[])[.. notes.Select(note => new NotificationItem(note.Title))],
             OnClicked: () => dispatcher.TryEnqueue(
                 // 通知ウィンドウが閉じている最中に別のウィンドウを操作しないよう、閉じ終わってから開く
                 DispatcherQueuePriority.Low, OpenNotesPage)));

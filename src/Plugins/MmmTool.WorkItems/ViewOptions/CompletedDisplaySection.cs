@@ -18,7 +18,7 @@ public sealed class CompletedDisplaySection : StackPanel
     /// <see cref="CompletedDisplay"/> の値の順
     /// 設定ページの選択欄もこの並びを使う
     /// </remarks>
-    public static IReadOnlyList<string> Names { get; } = ["表示", "グループのみ表示", "非表示"];
+    public static IReadOnlyList<string> Names { get; } = (string[])["表示", "グループのみ表示", "非表示"];
 
     /// <summary>ラジオ</summary>
     private readonly RadioButtons _radios = new();

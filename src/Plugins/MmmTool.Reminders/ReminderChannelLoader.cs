@@ -29,6 +29,6 @@ public sealed class ReminderChannelLoader(
     public async Task<IReadOnlyList<ReminderChannelOption>> LoadMineAsync(IReadOnlySet<int> checkedIds)
     {
         var mine = await channels.GetChannelsAsync(includeDeleted: false);
-        return [.. mine.Select(channel => new ReminderChannelOption(channel.Id, channel.Kind, channel.Name, checkedIds.Contains(channel.Id)))];
+        return (ReminderChannelOption[])[.. mine.Select(channel => new ReminderChannelOption(channel.Id, channel.Kind, channel.Name, checkedIds.Contains(channel.Id)))];
     }
 }

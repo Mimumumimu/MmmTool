@@ -492,7 +492,7 @@ public sealed partial class NoteEditViewModel(NoteService notes) : ObservableObj
             EventDate = IsNormal && EventDate is { } eventDate ? DateOnly.FromDateTime(eventDate.Date) : DateOnly.MaxValue,
             Kind = (NoteKind)KindIndex,
             ScheduleItems = IsSchedule ? Schedule.ToItems() : [],
-            OtherEventDates = IsNormal ? [.. OtherEventDates.Select(item => item.Date)] : [],
+            OtherEventDates = IsNormal ? (DateOnly[])[.. OtherEventDates.Select(item => item.Date)] : [],
         };
         if (input.Validate() is { } error)
         {

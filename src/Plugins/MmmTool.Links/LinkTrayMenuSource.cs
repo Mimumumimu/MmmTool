@@ -16,12 +16,12 @@ public sealed class LinkTrayMenuSource(LinkMenuService links, IPathOpener opener
     public IReadOnlyList<TrayMenuItem> GetItems()
     {
         IReadOnlyList<TrayMenuItem> children = links.LoadError is not null
-            ? [TrayMenuItem.Disabled("Links.json を読み込めません (リンク画面で確認してください)")]
+            ? (TrayMenuItem[])[TrayMenuItem.Disabled("Links.json を読み込めません (リンク画面で確認してください)")]
             : links.Current?.Items is { Count: > 0 } items
-                ? [.. items.Select(ToMenuItem)]
-                : [TrayMenuItem.Disabled("リンクはまだありません")];
+                ? (TrayMenuItem[])[.. items.Select(ToMenuItem)]
+                : (TrayMenuItem[])[TrayMenuItem.Disabled("リンクはまだありません")];
 
-        return [TrayMenuItem.Submenu("リンク", children)];
+        return (TrayMenuItem[])[TrayMenuItem.Submenu("リンク", children)];
     }
 
     /// <summary>リンクを開く</summary>
@@ -59,7 +59,7 @@ public sealed class LinkTrayMenuSource(LinkMenuService links, IPathOpener opener
         }
         if (node.Children is { Count: > 0 } children)
         {
-            return TrayMenuItem.Submenu(node.Name, [.. children.Select(ToMenuItem)]);
+            return TrayMenuItem.Submenu(node.Name, (TrayMenuItem[])[.. children.Select(ToMenuItem)]);
         }
         if (node.ResolveKind() == LinkNodeKind.Link && !string.IsNullOrWhiteSpace(node.Path))
         {

@@ -27,7 +27,7 @@ public sealed partial class ScheduleEditorViewModel : ObservableObject
     public event EventHandler? DatesChanged;
 
     /// <summary>入力してある日付</summary>
-    public IReadOnlyList<DateOnly> Dates => [.. Days.Select(group => group.Date)];
+    public IReadOnlyList<DateOnly> Dates => (DateOnly[])[.. Days.Select(group => group.Date)];
 
     /// <summary>日程を渡された内容で置き換える</summary>
     /// <param name="items">日程で、日付と開始の順。</param>
@@ -49,7 +49,7 @@ public sealed partial class ScheduleEditorViewModel : ObservableObject
 
     /// <summary>入力を日程にする</summary>
     /// <returns>日程で、日付の順。</returns>
-    public IReadOnlyList<ScheduleItem> ToItems() => [.. Days.SelectMany(group => group.ToItems())];
+    public IReadOnlyList<ScheduleItem> ToItems() => (ScheduleItem[])[.. Days.SelectMany(group => group.ToItems())];
 
     /// <summary>日付のまとまりを足す</summary>
     /// <param name="day">足す日付</param>
