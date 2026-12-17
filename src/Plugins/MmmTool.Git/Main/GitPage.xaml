@@ -17,6 +17,15 @@
             <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
 
+        <!-- ファイルの一覧の入れ物。中のテキストボックスがスクロールするので、入れ物は広げてスクロールさせない -->
+        <Style x:Key="FileListFlyoutStyle" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
+            <Setter Property="MaxWidth" Value="640" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        </Style>
+
         <DataTemplate x:Key="NameCell" x:DataType="local:GitRow">
             <Grid ColumnSpacing="8" ToolTipService.ToolTip="{x:Bind FullPath}">
                 <Grid.ColumnDefinitions>
