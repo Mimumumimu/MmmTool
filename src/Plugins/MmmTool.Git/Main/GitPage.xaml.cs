@@ -264,24 +264,16 @@ public sealed partial class GitPage : Page
         }
     }
 
-    /// <summary>ファイルの一覧を読んで件数の下に出す</summary>
+    /// <summary>件数の下にファイルの一覧の窓を開いて読む</summary>
     /// <param name="button">件数のボタン</param>
     /// <param name="row">対象の行</param>
     /// <returns>表示の完了を表すタスク</returns>
+    /// <remarks>
+    /// 読むのに時間がかかるので、窓を先に開いて読み取り中を出す。
+    /// 窓を閉じたら読み取りをやめる。
+    /// </remarks>
     private async Task ShowChangesAsync(FrameworkElement button, GitRow row)
     {
-        var changes = await ViewModel.ReadChangesAsync(row);
-        // 件数が多いと組み立てに時間がかかるので、画面のスレッドの外で行う
-        var text = changes is null
-            ? "読めませんでした"
-            : await Task.Run(() => string.Join(Environment.NewLine, changes.GroupBy(c => c.Kind).OrderBy(g => g.Key)
-                .SelectMany(g => g.Select(c => $"  {c.Path}").Prepend(KindName(g.Key)))));
-        // 読んでいる間にページを移ったときと、行が入れ替わったときは出さない
-        if (!button.IsLoaded || TreeGridView.GetRow(button) != row)
-        {
-            return;
-        }
-
         // ウィンドウが小さいときは、下のボタンが切れない大きさに縮める
         var window = XamlRoot.Size;
         var box = new TextBox
@@ -294,17 +286,25 @@ public sealed partial class GitPage : Page
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = new FontFamily("BIZ UDGothic, MS Gothic, Consolas"),
-            Text = text,
         };
         ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Visible);
         ScrollViewer.SetHorizontalScrollBarVisibility(box, ScrollBarVisibility.Visible);
 
-        var copy = new Button { Content = "すべてコピー", HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = changes is not null };
+        var reading = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 8,
+        };
+        reading.Children.Add(new ProgressRing { IsActive = true });
+        reading.Children.Add(new TextBlock { Text = "読み取り中", HorizontalAlignment = HorizontalAlignment.Center });
+
+        var copy = new Button { Content = "すべてコピー", HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = false };
         copy.Click += (_, _) =>
         {
             try
             {
-                _clipboard.SetText(text);
+                _clipboard.SetText(box.Text);
             }
             catch (COMException)
             {
@@ -316,7 +316,10 @@ public sealed partial class GitPage : Page
         };
 
         var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(box);
+        var area = new Grid();
+        area.Children.Add(box);
+        area.Children.Add(reading);
+        content.Children.Add(area);
         content.Children.Add(copy);
         var flyout = new Flyout
         {
@@ -325,7 +328,31 @@ public sealed partial class GitPage : Page
             FlyoutPresenterStyle = (Style)Resources["FileListFlyoutStyle"],
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
         };
+
+        var cancellation = new CancellationTokenSource();
+        void OnClosed(object? sender, object e) => cancellation.Cancel();
+        flyout.Closed += OnClosed;
         flyout.ShowAt(button);
+        try
+        {
+            var read = await ViewModel.ReadChangesAsync(row, cancellation.Token);
+            // 件数が多いと組み立てに時間がかかるので、画面のスレッドの外で行う
+            box.Text = read?.Changes is { } changes
+                ? await Task.Run(() => string.Join(Environment.NewLine, changes.GroupBy(c => c.Kind).OrderBy(g => g.Key)
+                    .SelectMany(g => g.Select(c => $"  {c.Path}").Prepend(KindName(g.Key)))))
+                : read?.Command.IsTimedOut == true ? "時間内に終わりませんでした" : "読めませんでした";
+            copy.IsEnabled = read?.Changes is not null;
+            reading.Visibility = Visibility.Collapsed;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // 窓を閉じたので、読み取りの結果は要らない
+        }
+        finally
+        {
+            flyout.Closed -= OnClosed;
+            cancellation.Dispose();
+        }
     }
 
     /// <summary>変更の種類の名前を返す</summary>

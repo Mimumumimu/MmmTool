@@ -10,15 +10,15 @@ public interface IGitRepositoryCache
     /// <summary>控えを読む</summary>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>
-    /// リポジトリのフォルダのフルパスの一覧
+    /// 控えの内容
     /// 無いときと読めないときは空
     /// </returns>
-    Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken = default);
+    Task<GitRepositoryList> LoadAsync(CancellationToken cancellationToken = default);
 
     /// <summary>控えを書く</summary>
-    /// <param name="repositories">リポジトリのフォルダのフルパスの一覧</param>
+    /// <param name="list">控えの内容</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>書き込みの完了を表すタスク</returns>
     /// <exception cref="MmmSdk.Core.Components.Storage.DataFileException">書き込みに失敗した</exception>
-    Task SaveAsync(IReadOnlyList<string> repositories, CancellationToken cancellationToken = default);
+    Task SaveAsync(GitRepositoryList list, CancellationToken cancellationToken = default);
 }

@@ -25,22 +25,26 @@ public sealed class JsonGitRepositoryCache : IGitRepositoryCache
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> LoadAsync(CancellationToken cancellationToken = default)
+    public async Task<GitRepositoryList> LoadAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             var result = await _store.ReadAsync(FileName, GitJsonContext.Readable.GitRepositoryList, cancellationToken).ConfigureAwait(false);
-            // 中身がパスでない要素は捨てる
-            return result.Value?.Repositories?.Where(p => p is not null && Path.IsPathFullyQualified(p)).ToList() ?? [];
+            // 中身がパスでない要素と、空の要素は捨てる
+            return new GitRepositoryList
+            {
+                Repositories = result.Value?.Repositories?.Where(p => p is not null && Path.IsPathFullyQualified(p)).ToList() ?? [],
+                Statuses = result.Value?.Statuses?.Where(p => p.Value is not null).ToDictionary() ?? [],
+            };
         }
         catch (DataFileException)
         {
             // 控えが読めなくても、探し直せば作れる
-            return [];
+            return new GitRepositoryList();
         }
     }
 
     /// <inheritdoc />
-    public Task SaveAsync(IReadOnlyList<string> repositories, CancellationToken cancellationToken = default)
-        => _store.WriteAsync(FileName, new GitRepositoryList { Repositories = [.. repositories] }, GitJsonContext.Readable.GitRepositoryList, cancellationToken);
+    public Task SaveAsync(GitRepositoryList list, CancellationToken cancellationToken = default)
+        => _store.WriteAsync(FileName, list, GitJsonContext.Readable.GitRepositoryList, cancellationToken);
 }
