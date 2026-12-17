@@ -27,6 +27,7 @@
     --c-clip: #0e7490;
     --c-back: #a1264f;
     --c-tool: #8a5a00;
+    --c-git: #b8352b;
     --c-note: #8f3d3d;
     --c-set: #4a5468;
     --c-srv: #566a1f;
@@ -53,6 +54,7 @@
       --c-clip: #5ccbe0;
       --c-back: #f08aa8;
       --c-tool: #e8b860;
+      --c-git: #f4978e;
       --c-note: #e69a9a;
       --c-set: #aab3c5;
       --c-srv: #b8d070;
@@ -210,6 +212,7 @@
     <li><a href="#work" style="--c: var(--c-work)">作業管理</a></li>
     <li><a href="#notes" style="--c: var(--c-note)">ノート</a></li>
     <li><a href="#cli" style="--c: var(--c-cli)">CLI補助</a></li>
+    <li><a href="#git" style="--c: var(--c-git)">Git管理</a></li>
     <li><a href="#reminder" style="--c: var(--c-rem)">リマインダー</a></li>
     <li><a href="#link" style="--c: var(--c-link)">リンク</a></li>
     <li><a href="#clip" style="--c: var(--c-clip)">クリップボード転送</a></li>
@@ -244,6 +247,8 @@
     <li>入力日 (左上の <span class="ui">◀ ▶ 今日</span>)を動かして、日ごとの実績と備考を残す。</li>
     <li>打ち合わせなど、作業に結びつかないことは、表の下の入力欄に<strong>日報メモ</strong>として書く。入力欄から外れると保存される。</li>
   </ol>
+  <p>案件は、登録した順に並びます。案件の行を右クリックして <span class="ui">上へ</span>・<span class="ui">下へ</span> を選ぶと、自分用の順に動かせます。順はこの PC に残ります。</p>
+  <p>並べ替えた順を元に戻すときは、上のバーの <span class="ui">表示する案件</span> を開いて、<span class="ui">登録順に戻す</span> を押します。すべての案件の並べ替えが消え、並べ替えた順には戻せません。</p>
   <p>表の上の <span class="ui">作業報告</span> を押すと、実績と予定を、貼り付けやすいテキストにしてコピーします。</p>
   <p>サイドバーの <span class="ui">作業管理</span> の下の <span class="ui">スケジュール</span> で、予定と実績を、日付を横に並べて見られます。見るだけで、入力はできません。</p>
   <div class="note"><strong>祝日の更新</strong>スケジュールの祝日は、内閣府の「国民の祝日」の一覧 <code>Assets\Holidays\syukujitsu.csv</code> で判定します。一覧にない先の年の祝日は出ないので、新しい年の分は、内閣府の最新の一覧に置き換えてください。次に起動したときから使います。</div>
@@ -256,10 +261,12 @@
   <ol class="steps">
     <li>サイドバーの「ノート」で、<span class="ui">新規</span> を押す。</li>
     <li>タイトルと本文を書き、開始日と終了日を決めて、<span class="ui">OK</span> を押す。終了日は、空のままだと無期限になる。</li>
+    <li>日付ごとの予定を入れたいときは、<span class="ui">新規</span> の右の <span class="ui">▾</span> から「日程」を選び、<span class="ui">日付を追加</span> で日を選ぶ。選んだ日ごとに、開始・終了・内容・備考の欄が並ぶ。</li>
     <li>前の日・次の日・日付の選択で、日を変えて読む。</li>
     <li>カードの右上の <span class="ui">編集</span>・<span class="ui">削除</span> で、直したり削除したりする。</li>
   </ol>
   <div class="tip"><strong>ヒント</strong>日付の右の <span class="ui">更新日</span> に切り替えると、選んだ日に最後に更新したノートが並びます。その日のあとにもう一度直したノートは、その日には出ません。</div>
+  <div class="note"><strong>種類は変えられません</strong>ノートか日程かを選べるのは、<span class="ui">新規</span> を押すときだけです。作ったあとに、ノートと日程を入れ替えることはできません。</div>
 </section>
 
 <section id="cli" style="--c: var(--c-cli)">
@@ -273,6 +280,18 @@
     <li>下の送信欄に指示を書いて、<kbd>Ctrl</kbd>+<kbd>Enter</kbd> で送信する。</li>
   </ol>
   <div class="tip"><strong>ヒント</strong>定型コマンドは <code>Data\CliCommands.json</code> でも直せます。アプリを終了してから直してください。</div>
+</section>
+
+<section id="git" style="--c: var(--c-git)">
+  <h2>Git管理</h2>
+  <p class="lead">指定したフォルダの中の Git リポジトリの状態を、一覧で見ます。PC に Git が必要です。</p>
+  <h3>操作手順</h3>
+  <ol class="steps">
+    <li><span class="ui">監視フォルダ</span> を押し、<span class="ui">フォルダを追加</span> で、リポジトリが入っているフォルダを選ぶ。</li>
+  </ol>
+  <div class="tip">「更新あり」は、アプリを起動したときと、更新ボタンを押したときに、リモートへ問い合わせて調べます。ほかの項目や別のアプリから戻ったときは、コミットや push のような git の操作があったリポジトリだけを読み直し、リモートへは問い合わせません。ファイルを保存しただけのときは、行の更新ボタンを押してください。手元のファイルは変わりません。新しく clone したリポジトリは、更新ボタンを押すか、アプリを起動し直すと出ます。</div>
+  <div class="tip">一覧に出したくないフォルダは、行を右クリックして <span class="ui">対象外にする</span> を選びます。<span class="ui">監視フォルダ</span> の中の <span class="ui">戻す</span> で、また出ます。</div>
+  <div class="tip"><code>node_modules</code>・<code>build</code>・<code>dest</code> という名前のフォルダの中は探さないので、その中のリポジトリは一覧に出ません。名前を変えるときは、MmmTool を終了してから、<code>Data\GitSettings.json</code> の <code>excludedNames</code> を書き換えます。</div>
 </section>
 
 <section id="reminder" style="--c: var(--c-rem)">

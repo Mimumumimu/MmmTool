@@ -1,30 +1,33 @@
 using System.Globalization;
 using System.Text;
+using MmmSdk.Core.Components.Holidays;
 
 namespace MmmTool.Notes.Core;
 
-/// <summary>
-/// その日のノートを、カードに並べた 1 枚の HTML のページにする。
-/// </summary>
-/// <param name="formatter">本文を、表示してよい HTML にする処理</param>
+/// <summary>その日のノートをカードに並べた 1 枚の HTML のページにする</summary>
+/// <param name="formatter">本文を、表示してよい HTML にする処理。</param>
 /// <remarks>
-/// ページはスクリプトを使わない。表示側が、スクリプトを止める。「タイトルだけ」でカードを開く動きは <c>details</c>、「編集」「削除」「復元」は内部リンクで、<see cref="NoteLinks.ActionUrl"/> を使う。
-/// タイトル・名前・本文は、すべて HTML の文字に直すか、<see cref="INoteBodyFormatter"/> が組み立てたものだけを出す。外部の資源は読み込まない。
-/// 色は、ライト・ダークのそれぞれの値を CSS の変数に持ち、ページの <c>html</c> 要素のクラス (<c>dark</c>)で切り替える。
+/// ページはスクリプトを使わない。
+/// 表示側がスクリプトを止める。
+/// 「タイトルだけ」でカードを開く動きは <c>details</c>、「編集」「削除」「復元」は内部リンクで、<see cref="NoteLinks.ActionUrl"/> を使う。
+/// タイトル・名前・本文はすべて HTML の文字に直すか、<see cref="INoteBodyFormatter"/> が組み立てたものだけを出す。
+/// 外部の資源は読み込まない。
+/// 色はライト・ダークのそれぞれの値を CSS の変数に持ち、ページの <c>html</c> 要素のクラス (<c>dark</c>)で切り替える。
 /// </remarks>
 public sealed class NotePageBuilder(INoteBodyFormatter formatter)
 {
-    /// <summary>曜日の表示で、日曜が先頭。PC の言語に依らず日本語</summary>
+    /// <summary>曜日の表示で、日曜が先頭</summary>
+    /// <remarks>PC の言語に依らず日本語</remarks>
     private static readonly string[] Weekdays = ["日", "月", "火", "水", "木", "金", "土"];
 
     /// <summary>ページを作る</summary>
     /// <param name="cards">カードに出す内容 (並べ終えたもの)</param>
     /// <param name="options">条件</param>
-    /// <param name="frames">カードの上に出す、他の機能の内容の枠 (無ければ null)</param>
+    /// <param name="frames">カードの上に出す、他の機能の内容の枠 (無ければ null)。</param>
     /// <returns>HTML のページ</returns>
     /// <remarks>
-    /// 枠は、ノートの番号と重ならないよう、負の番号 (<c>n-1</c> から)の id を付け、カードと同じ開閉の決まり (<see cref="NotePageOptions.OpenIds"/>)で出す。
-    /// 枠の文は、すべて HTML の文字に直して出す。
+    /// 枠はノートの番号と重ならないよう、負の番号 (<c>n-1</c> から)の id を付け、カードと同じ開閉の決まり (<see cref="NotePageOptions.OpenIds"/>)で出す。
+    /// 枠の文はすべて HTML の文字に直して出す。
     /// </remarks>
     public string Build(IReadOnlyList<NoteCard> cards, NotePageOptions options, IReadOnlyList<DayContentFrame>? frames = null)
     {
@@ -57,7 +60,10 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
     /// <summary>他の機能の内容の枠 1 つを出力に出す</summary>
     /// <param name="html">出力</param>
     /// <param name="frame">枠の内容</param>
-    /// <param name="id">枠の番号で、負の数。カードの開閉の状態と同じ仕組みで覚える</param>
+    /// <param name="id">
+    /// 枠の番号で、負の数。
+    /// カードの開閉の状態と同じ仕組みで覚える。
+    /// </param>
     /// <param name="options">条件</param>
     private static void AppendFrame(StringBuilder html, DayContentFrame frame, int id, NotePageOptions options)
     {
@@ -99,9 +105,11 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
         }
         html.Append("</div>\n");
 
-        // 本文が無いカードは、開く先が無いので、開閉の矢印を出さない
+        // 本文も日程も無いカードは、開く先が無いので、開閉の矢印を出さない
         var hasBody = !string.IsNullOrWhiteSpace(note.Body);
-        if (hasBody)
+        var hasSchedule = note.Kind == NoteKind.Schedule && note.Schedule.Count > 0;
+        var hasContent = hasBody || hasSchedule;
+        if (hasContent)
         {
             html.Append("<details").Append(isOpen ? " open" : "").Append(">\n<summary>\n");
         }
@@ -118,10 +126,17 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
             html.Append("<span>").Append(Escape(part)).Append("</span>");
         }
         html.Append("</span>\n");
-        if (hasBody)
+        if (hasContent)
         {
             html.Append("</summary>\n");
-            html.Append("<div class=\"body\">").Append(formatter.ToHtml(note.Body)).Append("</div>\n");
+            if (hasBody)
+            {
+                html.Append("<div class=\"body\">").Append(formatter.ToHtml(note.Body)).Append("</div>\n");
+            }
+            if (hasSchedule)
+            {
+                AppendSchedule(html, note, options.Day);
+            }
             html.Append("</details>\n</article>\n");
         }
         else
@@ -138,7 +153,69 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
     private static void AppendAction(StringBuilder html, NoteAction action, int noteId, string label)
         => html.Append("<a class=\"action\" href=\"").Append(NoteLinks.ActionUrl(action, noteId)).Append("\">").Append(label).Append("</a>");
 
-    /// <summary>印 (重要度・今日の更新・自分だけ・削除済み)を出力に出す</summary>
+    /// <summary>日程の表を出力に出す</summary>
+    /// <param name="html">出力</param>
+    /// <param name="note">日程を持つノート</param>
+    /// <param name="day">表示する日</param>
+    /// <remarks>
+    /// 日付ごとにまとめて、日付は、その日の最初の行にだけ出す。
+    /// 表示する日の行は強調し、その日より前の行は薄くする。
+    /// 隠さないので、期間が無期限でも、過ぎた予定をさかのぼって探さずに読める。
+    /// </remarks>
+    private static void AppendSchedule(StringBuilder html, Note note, DateOnly day)
+    {
+        html.Append("<div class=\"schedule\">\n");
+        DateOnly? previous = null;
+        foreach (var item in note.Schedule)
+        {
+            var state = item.Date < day ? " past" : item.Date == day ? " on" : "";
+            html.Append("<div class=\"srow").Append(state).Append("\">");
+            html.Append("<span class=\"sdate").Append(DayColorClass(item.Date)).Append("\">").Append(previous == item.Date ? "" : Escape(FormatScheduleDate(item.Date))).Append("</span>");
+            html.Append("<span class=\"stime\">").Append(Escape(FormatScheduleTime(item))).Append("</span>");
+            html.Append("<span class=\"stext\">").Append(Escape(item.Content)).Append("</span>");
+            html.Append("<span class=\"sremark\">").Append(Escape(item.Remark)).Append("</span>");
+            html.Append("</div>\n");
+            previous = item.Date;
+        }
+        html.Append("</div>\n");
+    }
+
+    /// <summary>日程の日付の色を決める class を返す</summary>
+    /// <param name="date">日付</param>
+    /// <returns>
+    /// 日曜と祝日は " sun"
+    /// 土曜は " sat"
+    /// それ以外は空
+    /// </returns>
+    /// <remarks>
+    /// 土曜が祝日のときは祝日の色にする
+    /// 日付の欄のカレンダーの色分けと同じ決まり
+    /// </remarks>
+    private static string DayColorClass(DateOnly date)
+        => date.DayOfWeek == DayOfWeek.Sunday || JapaneseHolidays.IsHoliday(date) ? " sun" : date.DayOfWeek == DayOfWeek.Saturday ? " sat" : "";
+
+    /// <summary>日程の日付を月日と曜日にする</summary>
+    /// <param name="date">日付</param>
+    /// <returns>文字</returns>
+    private static string FormatScheduleDate(DateOnly date) => $"{date.ToString("MM/dd", CultureInfo.InvariantCulture)} ({Weekdays[(int)date.DayOfWeek]})";
+
+    /// <summary>日程の時刻を文字にする</summary>
+    /// <param name="item">日程の 1 件</param>
+    /// <returns>
+    /// 開始と終了があれば「10:00 ～ 12:00」で、開始だけなら「19:30 ～」。
+    /// 時刻が無ければ空。
+    /// </returns>
+    private static string FormatScheduleTime(ScheduleItem item)
+    {
+        if (item.Start is not { } start)
+        {
+            return "";
+        }
+        var text = start.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return item.End is { } end ? $"{text} ～ {end.ToString("HH:mm", CultureInfo.InvariantCulture)}" : $"{text} ～";
+    }
+
+    /// <summary>印を出力に出す</summary>
     /// <param name="html">出力</param>
     /// <param name="card">カードに出す内容</param>
     /// <param name="isShared">複数の人で共有するか</param>
@@ -175,8 +252,15 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
     /// <param name="card">カードに出す内容</param>
     /// <param name="isShared">複数の人で共有するか</param>
     /// <param name="day">表示する日</param>
-    /// <returns>項目ごとの文字。期間・実施日・作成者・更新の順で、項目の間の区切りは CSS が付ける</returns>
-    /// <remarks>実施日は、実施日とほかの実施日を合わせて、表示する日より後で、いちばん近い 1 日だけを小さく出す。当日は帯で示し、過ぎたあとは出さない。同じ年は、年を省く。</remarks>
+    /// <returns>
+    /// 項目ごとの文字。
+    /// 期間・実施日・作成者・更新の順で、項目の間の区切りは CSS が付ける。
+    /// </returns>
+    /// <remarks>
+    /// 実施日は実施日とほかの実施日を合わせて、表示する日より後で、いちばん近い 1 日だけを小さく出す。
+    /// 当日は帯で示し、過ぎたあとは出さない。
+    /// 同じ年は年を省く。
+    /// </remarks>
     private static List<string> Meta(NoteCard card, bool isShared, DateOnly day)
     {
         var note = card.Note;
@@ -201,31 +285,33 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
         return parts;
     }
 
-    /// <summary>日付を <c>yyyy/MM/dd</c> にする</summary>
+    /// <summary>日付を yyyy/MM/dd にする</summary>
     /// <param name="date">日付</param>
     /// <returns>文字</returns>
     private static string FormatDate(DateOnly date) => date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
 
-    /// <summary>日付を、曜日つき (<c>yyyy/MM/dd (土)</c>)にする。PC 版のページと Web 版の画面が、同じ書き方を使う</summary>
+    /// <summary>日付を曜日つきにする</summary>
     /// <param name="date">日付</param>
     /// <returns>文字</returns>
+    /// <remarks>PC 版のページと Web 版の画面が同じ書き方を使う</remarks>
     public static string FormatDay(DateOnly date) => $"{FormatDate(date)} ({Weekdays[(int)date.DayOfWeek]})";
 
-    /// <summary>文字を、HTML の文字に直す</summary>
+    /// <summary>文字を HTML の文字に直す</summary>
     /// <param name="text">文字</param>
     /// <returns>直した文字列</returns>
     private static string Escape(string text)
         => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal);
 
-    /// <summary>ページの CSS (パレットの色のクラスを含む)</summary>
+    /// <summary>ページの CSS</summary>
     /// <returns>CSS</returns>
+    /// <remarks>パレットの色のクラスを含む</remarks>
     private static string Css()
     {
         var css = new StringBuilder(8192);
         css.Append(
             """
-            :root { --text:#1B1B1B; --sub:#5B5B5B; --card:#FFFFFF; --border:#D6D6D6; --link:#0F6CBD; --p5:#C42B1C; --p4:#D9730D; --badge:#EAEAEA; --badge-text:#303030; --today:#FDE7E9; --today-text:#8E1B10; --event:#6F2DA8; --event-text:#FFFFFF; --event-bg:#F3E8FB; --event-glow:rgba(111,45,168,0.55); --event-glow-peak:rgba(111,45,168,0.9); }
-            html.dark { --text:#F0F0F0; --sub:#BDBDBD; --card:#2B2B2B; --border:#454545; --link:#6CB8F6; --p5:#FF7B6E; --p4:#FFB454; --badge:#3A3A3A; --badge-text:#E6E6E6; --today:#5A2A28; --today-text:#FFD0CB; --event:#B58CF0; --event-text:#1A1030; --event-bg:#3A2D4D; --event-glow:rgba(181,140,240,0.5); --event-glow-peak:rgba(181,140,240,0.9); }
+            :root { --text:#1B1B1B; --sub:#5B5B5B; --card:#FFFFFF; --border:#D6D6D6; --link:#0F6CBD; --p5:#C42B1C; --p4:#D9730D; --badge:#EAEAEA; --badge-text:#303030; --today:#FDE7E9; --today-text:#8E1B10; --sat:#1E5AC8; --sun:#C42B1C; --event:#6F2DA8; --event-text:#FFFFFF; --event-bg:#F3E8FB; --event-glow:rgba(111,45,168,0.55); --event-glow-peak:rgba(111,45,168,0.9); }
+            html.dark { --text:#F0F0F0; --sub:#BDBDBD; --card:#2B2B2B; --border:#454545; --link:#6CB8F6; --p5:#FF7B6E; --p4:#FFB454; --badge:#3A3A3A; --badge-text:#E6E6E6; --today:#5A2A28; --today-text:#FFD0CB; --sat:#78AAFF; --sun:#FF99A4; --event:#B58CF0; --event-text:#1A1030; --event-bg:#3A2D4D; --event-glow:rgba(181,140,240,0.5); --event-glow-peak:rgba(181,140,240,0.9); }
             * { box-sizing:border-box; }
             html, body { margin:0; background:transparent; color:var(--text); }
             body { padding:4px 20px 24px 4px; font:14px/1.7 "BIZ UDGothic","BIZ UDゴシック","MS Gothic","ＭＳ ゴシック",Consolas,monospace; }
@@ -271,6 +357,18 @@ public sealed class NotePageBuilder(INoteBodyFormatter formatter)
             .badge.priority.p5 { border-color:var(--p5); }
             .body { margin:6px 0 2px 18px; overflow-wrap:anywhere; }
             .body ul, .body ol { margin:4px 0; padding-left:24px; }
+            .schedule { display:grid; grid-template-columns:max-content max-content minmax(0,1fr) minmax(0,3fr); margin:8px 0 2px 18px; }
+            .srow { display:contents; }
+            .srow > span { padding:3px 8px; overflow-wrap:anywhere; }
+            .sdate { font-weight:700; }
+            .sremark { color:var(--sub); }
+            .srow.past > span { opacity:0.55; }
+            .srow.on > span { background:rgba(111,45,168,0.14); }
+            .srow.on > .sdate { color:var(--event); }
+            .srow > .sdate.sat { color:var(--sat); }
+            .srow > .sdate.sun { color:var(--sun); }
+            .srow.past > .sdate.sat, .srow.past > .sdate.sun { opacity:0.8; }
+            .srow.on > span:first-child { border-left:3px solid var(--event); }
 
             """);
 
