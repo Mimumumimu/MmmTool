@@ -28,6 +28,15 @@
   - 画面の形と操作は、作る前に決める。
   - 決めた人: ユーザーの指示
 
+- SQL Server の `WorkProject`・`WorkGroup`・`WorkItem` から `Link` 列を落とす (`018` のスクリプト)
+  - リンクは `WorkAttribute` に持ち、アプリは `Link` 列を読み書きしない。SQLite は `008` で落としている。
+  - 落とす前に、`Link` に値が残る行で `WorkAttribute` に無いものを数えて写す
+    - `Link` 列を使うアプリで入れた値は、`WorkAttribute` に入らないため
+  - 列の既定値の制約 (`DF_WorkProject_Link`・`DF_WorkGroup_Link`・`DF_WorkItem_Link`)を先に落とす
+  - 列を落とす前に確認を取る
+  - 次のリリースの前に行う
+  - 決めた人: 落ち着いてから行うのはユーザーの指示で、手順は Claude の判断
+
 ## そのうち (方向だけ)
 
 - サーバー側のビルド (GitHub Actions)で、タグを付けたら発行からリリースまで自動で行う。ユーザーが試したがっている。リポジトリは公開で、Actions は無料。

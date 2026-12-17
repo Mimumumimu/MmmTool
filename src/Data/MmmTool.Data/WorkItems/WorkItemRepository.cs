@@ -63,6 +63,14 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     /// <remarks>パラメーターは <c>@groups</c> と <c>@items</c> で、どちらも <see cref="IdJson"/> の JSON。</remarks>
     protected abstract string DeleteSql { get; }
 
+    /// <summary>WorkAttribute の行を書きたい内容に合わせて書く SQL</summary>
+    /// <remarks>
+    /// 3 つの文 (更新・削除・挿入)を 1 回の往復で行う。
+    /// パラメーターは <c>@project</c>・<c>@kind</c>・<c>@owner</c>・<c>@category</c> と、JSON の <c>@update</c>・<c>@delete</c>・<c>@insert</c>。
+    /// JSON の形は <see cref="WorkAttributes.Changes"/> にある。
+    /// </remarks>
+    protected abstract string WriteAttributesSql { get; }
+
     /// <summary>検索語の中の LIKE の特別な文字をそのままの文字として扱うようにする</summary>
     /// <param name="query">検索語</param>
     /// <returns><c>\</c> で逃がした検索語</returns>
@@ -88,7 +96,7 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     /// <inheritdoc />
     public Task<WorkLoadResult> LoadProjectsAsync(IReadOnlyList<int> projectIds, CancellationToken cancellationToken = default)
         => projectIds.Count == 0
-            ? Task.FromResult(new WorkLoadResult([], [], [], []))
+            ? Task.FromResult(new WorkLoadResult([], [], [], [], []))
             : gateway.ReadAsync(session => ReadContentAsync(session, projectIds, exclude: false, withMaster: false, cancellationToken), cancellationToken);
 
     /// <inheritdoc />
@@ -175,8 +183,8 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         var d = Dialect;
         await session.QueryBatchAsync(
             [
-                ($"SELECT {Header("p")}, p.Name, p.Link, p.Note FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0 AND p.Id IN (SELECT w.ProjectId FROM {d.Table("WorkItem")} w WHERE {ReportItemCondition("w", assignee)})", r => projects.Add(ReadProject(r).ToWorkProject())),
-                ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Link, g.Note FROM {d.Table("WorkGroup")} g WHERE g.IsDeleted = 0 AND g.ProjectId IN (SELECT w.ProjectId FROM {d.Table("WorkItem")} w WHERE {ReportItemCondition("w", assignee)})", r => groups.Add(ReadGroup(r).ToWorkGroup())),
+                ($"SELECT {Header("p")}, p.Name, p.Note FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0 AND p.Id IN (SELECT w.ProjectId FROM {d.Table("WorkItem")} w WHERE {ReportItemCondition("w", assignee)})", r => projects.Add(ReadProject(r).ToWorkProject())),
+                ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Note FROM {d.Table("WorkGroup")} g WHERE g.IsDeleted = 0 AND g.ProjectId IN (SELECT w.ProjectId FROM {d.Table("WorkItem")} w WHERE {ReportItemCondition("w", assignee)})", r => groups.Add(ReadGroup(r).ToWorkGroup())),
                 ($"SELECT {Header("i")}, {ItemColumns("i")} FROM {d.Table("WorkItem")} i WHERE {ReportItemCondition("i", assignee)}", r => items.Add(ReadItem(r).ToWorkItem())),
                 ($"SELECT {Header("r")}, r.ProjectId, r.WorkItemId, r.Date, r.Hours, r.Note FROM {d.Table("WorkRecord")} r WHERE r.IsDeleted = 0 AND r.Date >= @from AND r.Date <= @to AND r.WorkItemId IN (SELECT w.Id FROM {d.Table("WorkItem")} w WHERE w.IsDeleted = 0 AND w.AssigneeUserId {assignee} AND w.ReportExclusion <> @exclAll)", r => records.Add(ReadRecord(r).ToWorkRecord())),
                 ($"SELECT {CodeMasterRowReader.Columns("c")} FROM {d.Table("CodeMaster")} c WHERE c.FeatureNo = @feature", r => codes.Add(CodeMasterRowReader.Read(r, d).ToEntry())),
@@ -184,7 +192,8 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             ],
             parameters,
             cancellationToken).ConfigureAwait(false);
-        return new WorkReportData(new WorkLoadResult(projects, groups, items, codes), records, dayNotes);
+        // 作業報告はリンクを出さないので、読まない
+        return new WorkReportData(new WorkLoadResult(projects, groups, items, codes, []), records, dayNotes);
     }
 
     /// <inheritdoc />
@@ -283,8 +292,9 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     public Task<WorkChanges> GetChangesAsync(DateTimeOffset since, DateOnly date, bool allRecordDates, IReadOnlyCollection<int> hiddenProjectIds, CancellationToken cancellationToken = default)
         => gateway.ReadAsync(async session =>
         {
-            // 更新日時のインデックスは、削除された行も含むので、論理削除も差分で届く。選んだ案件で絞る。5 つの問い合わせを 1 回の往復で受け取る
-            (string, object)[] parameters = [("@projects", IdJson.From(hiddenProjectIds)), ("@since", since), ("@date", date), ("@feature", WorkCodes.FeatureNo)];
+            // 更新日時のインデックスは、削除された行も含むので、論理削除も差分で届く。選んだ案件で絞る。6 つの問い合わせを 1 回の往復で受け取る
+            (string, object)[] parameters = [("@projects", IdJson.From(hiddenProjectIds)), ("@since", since), ("@date", date), ("@feature", WorkCodes.FeatureNo), ("@category", WorkAttributeKind.Link)];
+            var attributes = new List<WorkAttributeRow>();
             var projects = new List<WorkProject>();
             var groups = new List<WorkGroup>();
             var items = new List<WorkItem>();
@@ -293,15 +303,17 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             var d = session.Dialect;
             await session.QueryBatchAsync(
                 [
-                    ($"SELECT {Header("p")}, p.Name, p.Link, p.Note FROM {d.Table("WorkProject")} p WHERE p.UpdatedAt >= @since AND {ProjectFilter("p", "Id", exclude: true)}", r => projects.Add(ReadProject(r).ToWorkProject())),
-                    ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Link, g.Note FROM {d.Table("WorkGroup")} g WHERE g.UpdatedAt >= @since AND {ProjectFilter("g", "ProjectId", exclude: true)}", r => groups.Add(ReadGroup(r).ToWorkGroup())),
+                    ($"SELECT {Header("p")}, p.Name, p.Note FROM {d.Table("WorkProject")} p WHERE p.UpdatedAt >= @since AND {ProjectFilter("p", "Id", exclude: true)}", r => projects.Add(ReadProject(r).ToWorkProject())),
+                    ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Note FROM {d.Table("WorkGroup")} g WHERE g.UpdatedAt >= @since AND {ProjectFilter("g", "ProjectId", exclude: true)}", r => groups.Add(ReadGroup(r).ToWorkGroup())),
                     ($"SELECT {Header("i")}, {ItemColumns("i")} FROM {d.Table("WorkItem")} i WHERE i.UpdatedAt >= @since AND {ProjectFilter("i", "ProjectId", exclude: true)}", r => items.Add(ReadItem(r).ToWorkItem())),
                     ($"SELECT {Header("r")}, r.ProjectId, r.WorkItemId, r.Date, r.Hours, r.Note FROM {d.Table("WorkRecord")} r WHERE r.UpdatedAt >= @since {(allRecordDates ? "" : "AND r.Date = @date")} AND {ProjectFilter("r", "ProjectId", exclude: true)}", r => records.Add(ReadRecord(r).ToWorkRecord())),
                     ($"SELECT {CodeMasterRowReader.Columns("c")} FROM {d.Table("CodeMaster")} c WHERE c.FeatureNo = @feature AND c.UpdatedAt >= @since", r => codes.Add(CodeMasterRowReader.Read(r, d).ToEntry())),
+                    // リンクの行が 1 つでも変わった付け先は、その付け先の行を削除済みも含めて全部読む (受け取る側が、一覧をまるごと差し替えるため)
+                    ($"SELECT a.OwnerKind, a.OwnerId, a.BranchNo, a.CodeNo, a.Value, a.IsDeleted, a.UpdatedAt FROM (SELECT DISTINCT c.OwnerKind, c.OwnerId FROM {d.Table("WorkAttribute")} c WHERE c.UpdatedAt >= @since AND c.CategoryNo = @category AND {ProjectFilter("c", "ProjectId", exclude: true)}) AS o INNER JOIN {d.Table("WorkAttribute")} a ON a.OwnerKind = o.OwnerKind AND a.OwnerId = o.OwnerId WHERE a.CategoryNo = @category", r => attributes.Add(ReadAttribute(r))),
                 ],
                 parameters,
                 cancellationToken).ConfigureAwait(false);
-            return new WorkChanges(projects, groups, items, records, codes);
+            return new WorkChanges(projects, groups, items, records, codes, WorkAttributes.ToLinks(attributes));
         }, cancellationToken);
 
     /// <inheritdoc />
@@ -318,16 +330,12 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     }
 
     /// <inheritdoc />
-    public Task UpdateProjectAsync(int projectId, string? name, string? link, string? note, CancellationToken cancellationToken = default)
+    public Task UpdateProjectAsync(int projectId, string? name, string? note, CancellationToken cancellationToken = default)
     {
         var changes = new ColumnChanges();
         if (name is not null)
         {
             changes.Set("Name", WorkRowValues.CheckText(name, "案件の名前", WorkRowValues.NameMax, required: true));
-        }
-        if (link is not null)
-        {
-            changes.Set("Link", WorkRowValues.CheckText(link, "案件のリンク", WorkRowValues.LinkMax));
         }
         if (note is not null)
         {
@@ -396,7 +404,6 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         var (b, a) = (WorkGroupRow.FromWorkGroup(before), WorkGroupRow.FromWorkGroup(after));
         var changes = new ColumnChanges();
         changes.Add("Name", b.Name, a.Name);
-        changes.Add("Link", b.Link, a.Link);
         changes.Add("Note", b.Note, a.Note);
         return UpdateColumnsAsync("WorkGroup", a.Id, changes, cancellationToken);
     }
@@ -413,7 +420,6 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         changes.Add("DueDate", b.DueDate, a.DueDate);
         changes.Add("CompletedDate", b.CompletedDate, a.CompletedDate);
         changes.Add("PlannedHours", b.PlannedHours, a.PlannedHours);
-        changes.Add("Link", b.Link, a.Link);
         changes.Add("ReportExclusion", b.ReportExclusion, a.ReportExclusion);
         changes.Add("StatusCodeNo", b.StatusCodeNo, a.StatusCodeNo);
         changes.Add("ProgressCodeNo", b.ProgressCodeNo, a.ProgressCodeNo);
@@ -447,6 +453,56 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             // 番号は、JSON の 1 つのパラメーターで渡す。何件でも、2 つの UPDATE を 1 回の往復で行う
             await session.ExecuteAsync(DeleteSql, [("@groups", IdJson.From(groupIds)), ("@items", IdJson.From(itemIds))], cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
+
+    /// <inheritdoc />
+    public Task SetLinksAsync(WorkKey owner, IReadOnlyList<WorkLink> links, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(links);
+        foreach (var link in links)
+        {
+            WorkRowValues.CheckText(link.Path, "リンクのパス", WorkRowValues.LinkMax, required: true);
+            WorkRowValues.CheckText(link.Name, "リンクの名前", WorkItemLimits.LinkNameMaxLength);
+        }
+
+        return gateway.WriteAsync(async session =>
+        {
+            var d = session.Dialect;
+            var (table, projectColumn) = owner.Kind switch
+            {
+                WorkRowKind.Project => ("WorkProject", "Id"),
+                WorkRowKind.Group => ("WorkGroup", "ProjectId"),
+                _ => ("WorkItem", "ProjectId"),
+            };
+
+            // 付け先の行を先に確かめる。案件の番号は、付け先の行が正。ロックして読むので、同じ行のリンクを同時に書く人がいても、行の足し方が食い違わない
+            var projectValue = await session.ScalarAsync(
+                $"SELECT {projectColumn} FROM {d.Table(table)}{d.RowLockHint} WHERE Id = @owner AND IsDeleted = 0",
+                [("@owner", owner.Id)],
+                cancellationToken).ConfigureAwait(false);
+            if (projectValue is null)
+            {
+                throw new DataFileException("この行は、すでに削除されています。", new InvalidOperationException($"{table} {owner.Id} がありません。"));
+            }
+
+            var existing = await session.QueryAsync(
+                $"SELECT OwnerKind, OwnerId, BranchNo, CodeNo, Value, IsDeleted, UpdatedAt FROM {d.Table("WorkAttribute")} WHERE OwnerKind = @kind AND OwnerId = @owner AND CategoryNo = @category",
+                [("@kind", (int)owner.Kind), ("@owner", owner.Id), ("@category", WorkAttributeKind.Link)],
+                ReadAttribute,
+                cancellationToken).ConfigureAwait(false);
+            if (WorkAttributes.Changes([.. existing], links) is not { } changes)
+            {
+                return;
+            }
+
+            await session.ExecuteAsync(
+                WriteAttributesSql,
+                [
+                    ("@project", Convert.ToInt32(projectValue, System.Globalization.CultureInfo.InvariantCulture)), ("@kind", (int)owner.Kind), ("@owner", owner.Id), ("@category", WorkAttributeKind.Link),
+                    ("@update", changes.Update), ("@delete", changes.Delete), ("@insert", changes.Insert),
+                ],
+                cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+    }
 
     /// <inheritdoc />
     public async Task<WorkRecordResult> SetRecordAsync(WorkRecord record, CancellationToken cancellationToken = default)
@@ -645,7 +701,8 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     /// <returns>読み込んだ内容 (<paramref name="withMaster"/> が false のときはコードマスタは空)</returns>
     private async Task<WorkLoadResult> ReadContentAsync(DbSession session, IReadOnlyCollection<int> projectIds, bool exclude, bool withMaster, CancellationToken cancellationToken)
     {
-        (string, object)[] parameters = [("@projects", IdJson.From(projectIds)), ("@feature", WorkCodes.FeatureNo)];
+        (string, object)[] parameters = [("@projects", IdJson.From(projectIds)), ("@feature", WorkCodes.FeatureNo), ("@category", WorkAttributeKind.Link)];
+        var attributes = new List<WorkAttributeRow>();
         var projects = new List<WorkProject>();
         var groups = new List<WorkGroup>();
         var items = new List<WorkItem>();
@@ -653,8 +710,9 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         var d = session.Dialect;
         var queries = new List<(string Sql, Action<DbDataReader> Map)>
         {
-            ($"SELECT {Header("p")}, p.Name, p.Link, p.Note FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0 AND {ProjectFilter("p", "Id", exclude)}", r => projects.Add(ReadProject(r).ToWorkProject())),
-            ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Link, g.Note FROM {d.Table("WorkGroup")} g WHERE g.IsDeleted = 0 AND {ProjectFilter("g", "ProjectId", exclude)}", r => groups.Add(ReadGroup(r).ToWorkGroup())),
+            ($"SELECT a.OwnerKind, a.OwnerId, a.BranchNo, a.CodeNo, a.Value, a.IsDeleted, a.UpdatedAt FROM {d.Table("WorkAttribute")} a WHERE a.IsDeleted = 0 AND a.CategoryNo = @category AND {ProjectFilter("a", "ProjectId", exclude)}", r => attributes.Add(ReadAttribute(r))),
+            ($"SELECT {Header("p")}, p.Name, p.Note FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0 AND {ProjectFilter("p", "Id", exclude)}", r => projects.Add(ReadProject(r).ToWorkProject())),
+            ($"SELECT {Header("g")}, g.ProjectId, g.ParentGroupId, g.SortOrder, g.Name, g.Note FROM {d.Table("WorkGroup")} g WHERE g.IsDeleted = 0 AND {ProjectFilter("g", "ProjectId", exclude)}", r => groups.Add(ReadGroup(r).ToWorkGroup())),
             ($"SELECT {Header("i")}, {ItemColumns("i")} FROM {d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND {ProjectFilter("i", "ProjectId", exclude)}", r => items.Add(ReadItem(r).ToWorkItem())),
         };
         if (withMaster)
@@ -663,7 +721,7 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         }
 
         await session.QueryBatchAsync([.. queries], parameters, cancellationToken).ConfigureAwait(false);
-        return new WorkLoadResult(projects, groups, items, codes);
+        return new WorkLoadResult(projects, groups, items, codes, WorkAttributes.ToLinks(attributes));
     }
 
     /// <summary>共通ヘッダーの列の並び</summary>
@@ -673,9 +731,9 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
 
     /// <summary>作業の中身の列の並び</summary>
     /// <param name="alias">表の別名</param>
-    /// <returns>列の並び (18 列)</returns>
+    /// <returns>列の並び (17 列)</returns>
     private static string ItemColumns(string alias)
-        => $"{alias}.ProjectId, {alias}.GroupId, {alias}.SortOrder, {alias}.Name, {alias}.AssigneeUserId, {alias}.PriorityCodeNo, {alias}.StartDate, {alias}.DueDate, {alias}.CompletedDate, {alias}.PlannedHours, {alias}.ActualTotalHours, {alias}.Link, {alias}.ReportExclusion, {alias}.StatusCodeNo, {alias}.ProgressCodeNo, {alias}.Note, {alias}.AutoHours, {alias}.AutoWeekdays";
+        => $"{alias}.ProjectId, {alias}.GroupId, {alias}.SortOrder, {alias}.Name, {alias}.AssigneeUserId, {alias}.PriorityCodeNo, {alias}.StartDate, {alias}.DueDate, {alias}.CompletedDate, {alias}.PlannedHours, {alias}.ActualTotalHours, {alias}.ReportExclusion, {alias}.StatusCodeNo, {alias}.ProgressCodeNo, {alias}.Note, {alias}.AutoHours, {alias}.AutoWeekdays";
 
     /// <summary>案件の行を読む</summary>
     /// <param name="r">読み取り中の結果</param>
@@ -689,9 +747,19 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         UpdatedAt = Dialect.ReadDateTime(r, 4),
         UpdatedByUserId = r.GetInt32(5),
         Name = r.GetString(6),
-        Link = r.GetString(7),
-        Note = r.GetString(8),
+        Note = r.GetString(7),
     };
+
+    /// <summary>追加の値の行を読む</summary>
+    /// <param name="r">読み取り中の結果</param>
+    /// <returns>行</returns>
+    private WorkAttributeRow ReadAttribute(DbDataReader r) => new(
+        new WorkKey((WorkRowKind)r.GetInt32(0), r.GetInt32(1)),
+        r.GetInt32(2),
+        r.GetInt32(3),
+        r.GetString(4),
+        Dialect.ReadBool(r, 5),
+        Dialect.ReadDateTime(r, 6));
 
     /// <summary>グループの行を読む</summary>
     /// <param name="r">読み取り中の結果</param>
@@ -708,8 +776,7 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         ParentGroupId = r.GetInt32(7),
         SortOrder = r.GetInt32(8),
         Name = r.GetString(9),
-        Link = r.GetString(10),
-        Note = r.GetString(11),
+        Note = r.GetString(10),
     };
 
     /// <summary>作業の行を読む</summary>
@@ -734,13 +801,12 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
         CompletedDate = Dialect.ReadDate(r, 14),
         PlannedHours = Dialect.ReadHours(r, 15),
         ActualTotalHours = Dialect.ReadHours(r, 16),
-        Link = r.GetString(17),
-        ReportExclusion = Dialect.ReadByte(r, 18),
-        StatusCodeNo = r.GetInt32(19),
-        ProgressCodeNo = r.GetInt32(20),
-        Note = r.GetString(21),
-        AutoHours = Dialect.ReadHours(r, 22),
-        AutoWeekdays = Dialect.ReadByte(r, 23),
+        ReportExclusion = Dialect.ReadByte(r, 17),
+        StatusCodeNo = r.GetInt32(18),
+        ProgressCodeNo = r.GetInt32(19),
+        Note = r.GetString(20),
+        AutoHours = Dialect.ReadHours(r, 21),
+        AutoWeekdays = Dialect.ReadByte(r, 22),
     };
 
     /// <summary>日ごとの記録の行を読む</summary>

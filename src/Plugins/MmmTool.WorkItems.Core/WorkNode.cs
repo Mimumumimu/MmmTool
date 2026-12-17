@@ -24,7 +24,8 @@ public sealed class WorkNode(WorkKey key)
     public string Name => Project?.Name ?? Group?.Name ?? Item?.Name ?? "";
 
     /// <summary>リンク</summary>
-    public string Link => Project?.Link ?? Group?.Link ?? Item?.Link ?? "";
+    /// <remarks>木を作ったあとに <see cref="WorkItemService"/> が設定する</remarks>
+    public IReadOnlyList<WorkLink> Links { get; internal set; } = [];
 
     /// <summary>備考</summary>
     public string Note => Project?.Note ?? Group?.Note ?? Item?.Note ?? "";

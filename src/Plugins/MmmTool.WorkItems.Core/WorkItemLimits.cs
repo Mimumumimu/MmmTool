@@ -16,6 +16,9 @@ public static class WorkItemLimits
     /// <summary>リンクの最大の長さ</summary>
     public const int LinkMaxLength = 2000;
 
+    /// <summary>リンクの表示名の最大の長さ</summary>
+    public const int LinkNameMaxLength = 200;
+
     /// <summary>予定時間の最大</summary>
     public const double PlannedHoursMax = 9999;
 

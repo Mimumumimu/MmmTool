@@ -61,6 +61,7 @@ public sealed class WorkItemsPlugin : IFeaturePlugin
         services.AddSingleton<IWorkItemDialogService, WorkItemDialogService>();
         // 閉じたダイアログは再表示できないので、開くたびに作る
         services.AddTransient<MoveDialog>();
+        services.AddTransient<LinkEdit.LinkEditDialog>();
         services.AddTransient<ProjectManagerWindow>();
         services.AddTransient<ProjectManagerViewModel>();
         services.AddTransient<WorkReportWindow>();

@@ -14,6 +14,16 @@ public interface IWorkItemDialogService
     /// </returns>
     Task<Move.MoveDestination?> PickDestinationAsync(IReadOnlyList<Move.MoveDestination> destinations);
 
+    /// <summary>行に付けるリンクを編集するダイアログを開き、閉じるまで待つ</summary>
+    /// <param name="rowName">リンクを付ける行の名前</param>
+    /// <param name="links">今のリンク</param>
+    /// <param name="save">
+    /// 保存の処理。
+    /// 入力の誤りがあればメッセージを返し、ダイアログは閉じない。
+    /// </param>
+    /// <returns>ダイアログが閉じるまでの待機を表すタスク</returns>
+    Task EditLinksAsync(string rowName, IReadOnlyList<Core.WorkLink> links, Func<IReadOnlyList<Core.WorkLink>, Task<string?>> save);
+
     /// <summary>案件の管理のウィンドウを開き、閉じるまで待つ</summary>
     /// <returns>ウィンドウが閉じるまでの待機を表すタスク</returns>
     Task ShowProjectManagerAsync();

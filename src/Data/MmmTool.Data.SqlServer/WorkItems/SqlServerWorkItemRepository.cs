@@ -42,6 +42,38 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
         FROM dbo.WorkRecord AS r
         INNER JOIN OPENJSON(@items) WITH (Id int '$.id', ProjectId int '$.project') AS j ON j.Id = r.WorkItemId
         WHERE r.ProjectId <> j.ProjectId;
+
+        UPDATE a SET a.ProjectId = j.ProjectId, a.UpdatedAt = SYSDATETIMEOFFSET(), a.UpdatedByUserId = @user
+        FROM dbo.WorkAttribute AS a
+        INNER JOIN OPENJSON(@groups) WITH (Id int '$.id', ProjectId int '$.project') AS j ON a.OwnerKind = 2 AND j.Id = a.OwnerId
+        WHERE a.ProjectId <> j.ProjectId;
+
+        UPDATE a SET a.ProjectId = j.ProjectId, a.UpdatedAt = SYSDATETIMEOFFSET(), a.UpdatedByUserId = @user
+        FROM dbo.WorkAttribute AS a
+        INNER JOIN OPENJSON(@items) WITH (Id int '$.id', ProjectId int '$.project') AS j ON a.OwnerKind = 3 AND j.Id = a.OwnerId
+        WHERE a.ProjectId <> j.ProjectId;
+        """;
+
+    /// <inheritdoc />
+    protected override string WriteAttributesSql =>
+        """
+        UPDATE a
+        SET a.ProjectId = @project, a.Value = j.Value, a.IsDeleted = 0, a.UpdatedAt = SYSDATETIMEOFFSET(), a.UpdatedByUserId = @user
+        FROM dbo.WorkAttribute AS a
+        INNER JOIN OPENJSON(@update) WITH (BranchNo int '$.branchNo', CodeNo int '$.codeNo', Value nvarchar(2000) '$.value') AS j
+            ON j.BranchNo = a.BranchNo AND j.CodeNo = a.CodeNo
+        WHERE a.OwnerKind = @kind AND a.OwnerId = @owner AND a.CategoryNo = @category;
+
+        UPDATE a
+        SET a.IsDeleted = 1, a.UpdatedAt = SYSDATETIMEOFFSET(), a.UpdatedByUserId = @user
+        FROM dbo.WorkAttribute AS a
+        INNER JOIN OPENJSON(@delete) WITH (BranchNo int '$.branchNo', CodeNo int '$.codeNo') AS j
+            ON j.BranchNo = a.BranchNo AND j.CodeNo = a.CodeNo
+        WHERE a.OwnerKind = @kind AND a.OwnerId = @owner AND a.CategoryNo = @category;
+
+        INSERT INTO dbo.WorkAttribute (CreatedByUserId, UpdatedByUserId, ProjectId, OwnerKind, OwnerId, CategoryNo, BranchNo, CodeNo, Value)
+        SELECT @user, @user, @project, @kind, @owner, @category, j.BranchNo, j.CodeNo, j.Value
+        FROM OPENJSON(@insert) WITH (BranchNo int '$.branchNo', CodeNo int '$.codeNo', Value nvarchar(2000) '$.value') AS j;
         """;
 
     /// <inheritdoc />

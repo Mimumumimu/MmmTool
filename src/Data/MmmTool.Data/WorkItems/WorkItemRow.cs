@@ -67,9 +67,6 @@ public sealed record WorkItemRow
     /// <summary>期限日</summary>
     public DateOnly DueDate { get; init; } = WorkRowValues.NoDate;
 
-    /// <summary>リンク</summary>
-    public string Link { get; init; } = "";
-
     /// <summary>作業報告のどの部分から外すか</summary>
     /// <remarks>0 = 外さない・1 = 予定から外す・2 = 実績と予定から外す</remarks>
     public byte ReportExclusion { get; init; }
@@ -142,7 +139,6 @@ public sealed record WorkItemRow
             PriorityCodeNo = (int)item.Priority,
             StartDate = WorkRowValues.FromDate(item.StartDate, "開始日", WorkRowValues.NoStartDate),
             DueDate = WorkRowValues.FromDate(item.DueDate, "期限日"),
-            Link = WorkRowValues.CheckText(item.Link, "作業のリンク", WorkRowValues.LinkMax),
             ReportExclusion = (byte)item.ReportExclusion,
             StatusCodeNo = (int)item.Status,
             ProgressCodeNo = item.ProgressCodeNo,
@@ -168,7 +164,6 @@ public sealed record WorkItemRow
         Priority = (WorkItemPriority)PriorityCodeNo,
         StartDate = WorkRowValues.ToDate(StartDate, WorkRowValues.NoStartDate),
         DueDate = WorkRowValues.ToDate(DueDate),
-        Link = Link,
         ReportExclusion = (WorkReportExclusion)ReportExclusion,
         Status = (WorkItemStatus)StatusCodeNo,
         ProgressCodeNo = ProgressCodeNo,

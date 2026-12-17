@@ -37,6 +37,34 @@ public sealed class SqliteWorkItemRepository(SqliteDatabase database, TimeProvid
         UPDATE WorkRecord SET ProjectId = j.project, UpdatedAt = @now, UpdatedByUserId = @user
         FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.project') AS project FROM json_each(@items)) AS j
         WHERE WorkRecord.WorkItemId = j.id AND WorkRecord.ProjectId <> j.project;
+
+        UPDATE WorkAttribute SET ProjectId = j.project, UpdatedAt = @now, UpdatedByUserId = @user
+        FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.project') AS project FROM json_each(@groups)) AS j
+        WHERE WorkAttribute.OwnerKind = 2 AND WorkAttribute.OwnerId = j.id AND WorkAttribute.ProjectId <> j.project;
+
+        UPDATE WorkAttribute SET ProjectId = j.project, UpdatedAt = @now, UpdatedByUserId = @user
+        FROM (SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.project') AS project FROM json_each(@items)) AS j
+        WHERE WorkAttribute.OwnerKind = 3 AND WorkAttribute.OwnerId = j.id AND WorkAttribute.ProjectId <> j.project;
+        """;
+
+    /// <inheritdoc />
+    protected override string WriteAttributesSql =>
+        """
+        UPDATE WorkAttribute
+        SET Value = j.value, ProjectId = @project, IsDeleted = 0, UpdatedAt = @now, UpdatedByUserId = @user
+        FROM (SELECT json_extract(value, '$.branchNo') AS branchNo, json_extract(value, '$.codeNo') AS codeNo, json_extract(value, '$.value') AS value FROM json_each(@update)) AS j
+        WHERE WorkAttribute.OwnerKind = @kind AND WorkAttribute.OwnerId = @owner AND WorkAttribute.CategoryNo = @category
+          AND WorkAttribute.BranchNo = j.branchNo AND WorkAttribute.CodeNo = j.codeNo;
+
+        UPDATE WorkAttribute
+        SET IsDeleted = 1, UpdatedAt = @now, UpdatedByUserId = @user
+        FROM (SELECT json_extract(value, '$.branchNo') AS branchNo, json_extract(value, '$.codeNo') AS codeNo FROM json_each(@delete)) AS j
+        WHERE WorkAttribute.OwnerKind = @kind AND WorkAttribute.OwnerId = @owner AND WorkAttribute.CategoryNo = @category
+          AND WorkAttribute.BranchNo = j.branchNo AND WorkAttribute.CodeNo = j.codeNo;
+
+        INSERT INTO WorkAttribute (IsDeleted, CreatedAt, CreatedByUserId, UpdatedAt, UpdatedByUserId, ProjectId, OwnerKind, OwnerId, CategoryNo, BranchNo, CodeNo, Value)
+        SELECT 0, @now, @user, @now, @user, @project, @kind, @owner, @category, json_extract(value, '$.branchNo'), json_extract(value, '$.codeNo'), json_extract(value, '$.value')
+        FROM json_each(@insert);
         """;
 
     /// <inheritdoc />

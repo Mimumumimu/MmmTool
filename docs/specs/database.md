@@ -121,6 +121,7 @@
 | `WorkItem` | 作業管理の作業 |
 | `WorkRecord` | 作業管理の日ごとの記録。作業ごと・日ごとに 1 件 |
 | `WorkDayNote` | 作業管理の日報メモ。作業に結びつかない、その人の 1 日分の記入。1 人 1 日 1 件 |
+| `WorkAttribute` | 作業管理の追加の値。案件・グループ・作業のリンクを、値を 1 行で持つ縦持ちの表 |
 | `Note` | ノート。期間 (開始日・終了日)・実施日・タイトル・本文・重要度・公開範囲を持つ ([notes.md](notes.md)) |
 | `NoteAttribute` | ノートの追加の値。ノート・種類・枝番ごとに、値を 1 行で持つ縦持ちの表。ほかの実施日から使う ([notes.md](notes.md)) |
 | `CodeMaster` | コードマスタ。選択肢などの、番号と名前と数値の組で、全員で共通。作業管理の状態・進捗度・優先度から使う ([work-items.md](work-items.md)の「コードマスタ」) |
@@ -129,8 +130,8 @@
 - `MessageConversation`・`MessageConversationMember`・`Message` も、DB モードだけで使う。ローカルモードにはユーザーの特定が無く、会話の相手がいないため。
 - `AppUserSetting` は、送信のための表ではなく、ユーザーごとの設定の汎用の表。ユーザーの特定があるのは DB モードだけなので、SQL Server だけに作り、SQLite と JSON には作らない。
   - ローカルモードの JSON には、送信の項目を持たない
-- 作業管理の 5 つの表 (`WorkProject`・`WorkGroup`・`WorkItem`・`WorkRecord`・`WorkDayNote`)と、ノートの表 `Note`・`NoteAttribute`、コードマスタの表 `CodeMaster` は、ローカルモードは SQLite、DB モードは SQL Server で、同じ設計の表を持つ
-  - 列は、下の「列」の「作業管理の表 (5 つ)」と「コードマスタの表」に書く (表の定義書)
+- 作業管理の 6 つの表 (`WorkProject`・`WorkGroup`・`WorkItem`・`WorkRecord`・`WorkDayNote`・`WorkAttribute`)と、ノートの表 `Note`・`NoteAttribute`、コードマスタの表 `CodeMaster` は、ローカルモードは SQLite、DB モードは SQL Server で、同じ設計の表を持つ
+  - 列は、下の「列」の「作業管理の表 (6 つ)」と「コードマスタの表」に書く (表の定義書)
   - 読み書きは [work-items.md](work-items.md) の「データ」
   - 型の対応は、下の「型の対応 (作業管理の表)」
   - SQL Server では他の表と同じ `dbo` スキーマに作る
@@ -469,7 +470,7 @@
 - メッセージ・人の存在は、アプリが検査する (外部キーは付けない)
 - SQL Server だけ。
 
-### 作業管理の表 (5 つ)
+### 作業管理の表 (6 つ)
 
 - ローカルモードは SQLite、DB モードは SQL Server に、同じ設計で作る
 - 使い方・読み書き・インデックスの理由は [work-items.md](work-items.md) の「データ」
@@ -490,7 +491,7 @@
 | `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時 (SQL Server は DB の時計、SQLite はアプリが書く) |
 | `UpdatedByUserId` | 整数 | `int` | | 更新者 (`AppUser.Id`)で、0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | 案件名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字 |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkProject_UpdatedAt (UpdatedAt)`(差分の取得)
@@ -510,7 +511,7 @@
 | `ParentGroupId` | 整数 | `int` | 0 | 親のグループの `WorkGroup.Id`。0 は案件の直下。0 以上の検査 |
 | `SortOrder` | 整数 | `int` | 0 | 兄弟の中の並びで、グループと作業にまたがる 1 つの数。0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | グループ名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字 |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkGroup_ProjectId_UpdatedAt (ProjectId, UpdatedAt)`(表示する案件の中身の読み込み・差分)
@@ -537,8 +538,8 @@
 | `CompletedDate` | 日付 | `date` | `9999-12-31` | 完了日。未完了は `9999-12-31` |
 | `PlannedHours` | 時間 (小数 2 桁) | `decimal(6,2)` | 0 | 予定時間。0 は予定なし。0 以上の検査 |
 | `ActualTotalHours` | 時間 (小数 2 桁) | `decimal(12,2)` | 0 | 実績の累計。その作業の全員の記録の合計で、記録を保存するたびに計算し直して書く。0 以上の検査 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | リンク。URL・フォルダ・ファイルのパスの 1 つで、無いときは空文字。列の位置は、画面の並び (実績 (累計)の右隣)に合わせて、実績の累計と状態の間 |
-| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として `Link` の次で、状態の前。SQL Server は、`001_CreateTables.sql` が、この位置で作る。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
+| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い。位置は実績の累計の次 |
+| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として実績の累計 (SQL Server は `Link`)の次で、状態の前。SQL Server は、`001_CreateTables.sql` が、この位置で作る。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoHours` | 時間 (小数 2 桁) | `decimal(4,2)` | 0 | 自動入力の時間。0 は自動入力しない。0 より大きいと、作業管理のページを開いたとき、システムの今日の記録が無ければ、この時間を入れる。0 以上 24 以下の検査。位置は、行の属性として `ReportExclusion` の次で、状態の前。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoWeekdays` | 整数 (小) | `tinyint` | 0 | 自動入力する曜日。月 = 1・火 = 2・水 = 4・木 = 8・金 = 16・土 = 32・日 = 64 を足した数で、`Reminder.Weekdays` と同じ。0 と 127 は、どちらも毎日。0 から 127 の検査。位置は `AutoHours` の次 |
 | `StatusCodeNo` | 整数 | `int` | 1 | 状態のコード番号で、コードマスタの機能番号 1・区分 1。Open = 1 / Planned = 2 / InProgress = 3 / Closed = 4 / OnHold = 5 で、コードの列挙と同じ値。表示順は、作業中の次が保留のコード番号 5、その次が完了のコード番号 4 で、コード番号の順とは違う。1 以上の検査で、上限は持たない |
@@ -617,6 +618,36 @@
   - 作業報告は、空 (空白だけも含む)と、行が無いことを区別しない
   - 1 人 1 日 1 行までしか増えないので、行を消さない
 - 長さ (2000)は、作業の備考 (1000)より長い (複数の打ち合わせを、1 日分まとめて書くため)
+
+#### `WorkAttribute`(案件・グループ・作業の追加の値で、1 行に 1 つの値を持つ縦持ち)
+
+| 列 | 型 | SQL Server | 既定値 | 内容 |
+| --- | --- | --- | --- | --- |
+| `Id` | 自動採番の整数 | `int IDENTITY(1,1)` | | 主キー |
+| `IsDeleted` | 真偽 | `bit` | 0 | 論理削除 |
+| `CreatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 作成日時 (SQLite はアプリが書く) |
+| `CreatedByUserId` | 整数 | `int` | | 作成者 (`AppUser.Id` で、ローカルは 1)で、0 以上の検査 |
+| `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時 (SQL Server は DB の時計、SQLite はアプリが書く) |
+| `UpdatedByUserId` | 整数 | `int` | | 更新者 (`AppUser.Id`)で、0 以上の検査 |
+| `ProjectId` | 整数 | `int` | | 付け先の行が属する案件。1 以上の検査 |
+| `OwnerKind` | 整数 | `int` | | 付け先の種類 (`WorkRowKind`)。1 は案件、2 はグループ、3 は作業。1 以上の検査 |
+| `OwnerId` | 整数 | `int` | | 付け先の行の `Id`。1 以上の検査 |
+| `CategoryNo` | 整数 | `int` | | 値の種類 (`WorkAttributeKind`)。1 はリンク。1 以上の検査 |
+| `BranchNo` | 整数 | `int` | | 何個目か。並びの順。1 以上の検査 |
+| `CodeNo` | 整数 | `int` | | 項目の番号 (`WorkAttributeItem`)。リンクでは 1 がパス、2 が表示名。1 以上の検査 |
+| `Value` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | 値 |
+
+- 外部キーは付けない。付け先の行があるかは、アプリが確かめる。
+- 種類・項目の番号は、コードの定数で、コードマスタには入れない (画面の選択肢ではないため)
+- 表示名が空のリンクは、表示名の行を持たない
+- 外した値の行は `IsDeleted = 1` にして、同じ位置に値が入ったときに使い回す
+- インデックスは、次の 2 つ
+  - `UX_WorkAttribute_OwnerKind_OwnerId_CategoryNo_BranchNo_CodeNo (OwnerKind, OwnerId, CategoryNo, BranchNo, CodeNo)`: 一意。1 つの行のリンクの読み書き。論理削除された行も含む。
+  - `IX_WorkAttribute_ProjectId_UpdatedAt (ProjectId, UpdatedAt)`: 表示する案件の読み込みと差分。論理削除された行も含む。
+- 作るスクリプトは、SQL Server が `017_AddWorkAttribute.sql`、SQLite が `008_AddWorkAttribute.sql`
+  - どちらも、案件・グループ・作業の `Link` 列の中身を、1 個目のリンクとして写す
+  - SQLite は、写したあとに `Link` 列を落とす。番号つきのスクリプトは起動時の点検より先に流れるので、`008` が表を作ってから写す。
+  - SQL Server の `Link` 列は残っている ([todo.md](../todo.md))
 
 ### ノートの表
 
@@ -949,6 +980,7 @@
     - Web 版の DB のログインは `Value` を読めないので、表と同じ持ち主 (`dbo`)の権限で動くプロシージャに探させる。`Value` は返さない。
     - SQL Server だけで、SQLite には送信先の表が無い。
   - 機能番号は、共通 0・作業管理 1・ノート 2・リマインダー 4・メッセージ 5 で、台帳は `AppUserSetting` の節に書いてある。コードマスタの初期値は、作業管理の機能番号 1 で入れる。
+  - SQLite の `008_AddWorkAttribute.sql` は、`WorkAttribute` を作って `Link` 列の中身を写し、`Link` 列を落とす。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite の `007_DropNoteAttributeOldIndexes.sql` は、`NoteAttribute` の古い名前の索引 2 つを消す。点検は同じ名前の索引を中身を比べずに飛ばし、古い索引を消さないため。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite の `006_AddWorkStatusOnHold.sql` は、コードマスタの作業管理の状態に保留を足す。起動時に、版が新しいスクリプトとして自動で流れる。
   - SQLite の `005_RenumberFeatureNo.sql` は、作業管理の機能番号を、コードマスタ `CodeMaster` で 2 から 1 に変える。ローカルモードにあるのは、この行だけ。起動時に、版が新しいスクリプトとして自動で流れる。
@@ -969,6 +1001,7 @@
     - `003_AddReminderSendStatusRetryIndex.sql` が、送り直す対象を探す索引 `IX_ReminderSendStatus_Date_Status_Attempts` を足す。キーは日付・状態・回数・リマインダー・送信先。
   - MmmTool の `015_AddReminderTimeIndex.sql` が、`Reminder` に、MmmBatch が送る日付と時刻の範囲を探す索引 `IX_Reminder_Date_Time_Weekdays` を足す。削除されていない行だけで、SQLite にはリマインダーの表が無いので足さない。
   - MmmTool の `016_AddNoteAttributeBranchNo.sql` が、`NoteAttribute` の枝番の列を `BranchNo` にし、項目の列 `CodeNo` を足し、2 つの索引を枝番と項目を含む形に作り直す。
+  - MmmTool の `017_AddWorkAttribute.sql` が、`WorkAttribute` と 2 つの索引を作り、案件・グループ・作業の `Link` 列の中身を写す。
   - sqlcmd で流すときは、フィルターつきのインデックスに QUOTED_IDENTIFIER が要るので `-I`、日本語を含むので `-f 65001` を付ける (SSMS は既定でオン)
   - 記録から作業の累計を作り直すスクリプトは `Sql/Maintenance/RebuildActualTotal.sql`
     - 普段は使わない

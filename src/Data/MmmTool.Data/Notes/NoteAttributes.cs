@@ -1,4 +1,5 @@
 using System.Globalization;
+using MmmTool.Data.Queries;
 using MmmTool.Notes.Core;
 
 namespace MmmTool.Data.Notes;
@@ -149,37 +150,22 @@ public static class NoteAttributes
     /// <param name="existing">そのノートの保存済みの行 (削除済みを含む)</param>
     /// <param name="desired">書きたい行</param>
     /// <returns>
-    /// 行があって値か削除の状態が合わないものは書き直して削除を戻し、行が無いものは足す。
-    /// 書きたい行に無くて、削除されていない行は論理削除する。
-    /// 変わらない行は触らない。
+    /// 行へ行う操作
+    /// 決め方は <see cref="AttributeDiff"/> にある
     /// </returns>
-    /// <remarks>
-    /// 削除済みの行を使い回すので、行の数はそのノートで同時に持った最大の数で止まる。
-    /// 枝番は他の表から指されず、並びの位置を表すだけなので、行の値を書き直して使い回しても困らない。
-    /// </remarks>
+    /// <remarks>枝番は他の表から指されず、並びの位置を表すだけなので、行の値を書き直して使い回しても困らない。</remarks>
     public static NoteAttributeChanges Diff(IReadOnlyList<NoteAttributeRow> existing, IReadOnlyList<NoteAttributeValue> desired)
     {
         ArgumentNullException.ThrowIfNull(existing);
         ArgumentNullException.ThrowIfNull(desired);
 
-        var existingByKey = existing.ToDictionary(row => row.Key);
-        var desiredKeys = desired.Select(row => row.Key).ToHashSet();
-        var update = new List<NoteAttributeValue>();
-        var insert = new List<NoteAttributeValue>();
-        foreach (var row in desired)
-        {
-            if (!existingByKey.TryGetValue(row.Key, out var saved))
-            {
-                insert.Add(row);
-            }
-            else if (saved.IsDeleted || saved.Value != row.Value)
-            {
-                update.Add(row);
-            }
-        }
-
-        var delete = existing.Where(row => !row.IsDeleted && !desiredKeys.Contains(row.Key)).Select(row => row.Key).ToList();
-        return new NoteAttributeChanges(update, insert, delete);
+        var (update, insert, delete) = AttributeDiff.Calculate<NoteAttributeKey>(
+            [.. existing.Select(row => (row.Key, row.Value, row.IsDeleted))],
+            [.. desired.Select(row => (row.Key, row.Value))]);
+        return new NoteAttributeChanges(
+            [.. update.Select(row => new NoteAttributeValue(row.Key, row.Value))],
+            [.. insert.Select(row => new NoteAttributeValue(row.Key, row.Value))],
+            delete);
     }
 
     /// <summary>1 つのノートの削除されていない行から、種類と日程を読む</summary>

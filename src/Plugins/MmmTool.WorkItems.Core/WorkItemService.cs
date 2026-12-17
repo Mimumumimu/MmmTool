@@ -51,6 +51,10 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// <summary>読み込んでいる作業</summary>
     private readonly Dictionary<int, WorkItem> _items = [];
 
+    /// <summary>読み込んでいる行のリンク</summary>
+    /// <remarks>リンクの無い行は持たない</remarks>
+    private readonly Dictionary<WorkKey, IReadOnlyList<WorkLink>> _links = [];
+
     /// <summary>表示しない案件の番号</summary>
     /// <remarks>この PC の設定に残し、ここに無い案件は全部表示する。</remarks>
     private readonly HashSet<int> _hidden = [];
@@ -229,6 +233,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             _projects.Clear();
             _groups.Clear();
             _items.Clear();
+            _links.Clear();
             Merge(data);
             _hidden.Clear();
             _hidden.UnionWith(hidden);
@@ -498,7 +503,18 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
         {
             WorkItemTree.RemoveWorks(roots, keepWork);
         }
+        AttachLinks(roots);
         return roots;
+    }
+
+    /// <summary>木の行にリンクを入れる</summary>
+    /// <param name="roots">案件の行の並び</param>
+    private void AttachLinks(IReadOnlyList<WorkNode> roots)
+    {
+        foreach (var node in roots.SelectMany(root => root.SelfAndDescendants()))
+        {
+            node.Links = _links.GetValueOrDefault(node.Key) ?? [];
+        }
     }
 
     /// <summary>読んでいる日の実績の合計を数える</summary>
@@ -593,6 +609,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
         {
             WorkItemTree.RemoveFinished(roots, completed == CompletedDisplay.Hidden);
         }
+        AttachLinks(roots);
         return new ScheduleSnapshot(roots, actuals, dayNotes, start, end);
     }
 
@@ -864,13 +881,9 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
         }
     }
 
-    /// <summary>案件の名前・リンク・備考を更新する</summary>
+    /// <summary>案件の名前・備考を更新する</summary>
     /// <param name="projectId">案件の番号</param>
     /// <param name="name">新しい名前 (変えないなら null)</param>
-    /// <param name="link">
-    /// 新しいリンク。
-    /// 変えないなら null で、空文字はリンクを消す。
-    /// </param>
     /// <param name="note">新しい備考 (変えないなら null)</param>
     /// <returns>
     /// 入力の誤りのメッセージ。
@@ -878,11 +891,10 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// </returns>
     /// <remarks>読み込んでいない案件も名前は直せる</remarks>
     /// <exception cref="DataFileException">保存に失敗した</exception>
-    public async Task<string?> UpdateProjectAsync(int projectId, string? name, string? link, string? note)
+    public async Task<string?> UpdateProjectAsync(int projectId, string? name, string? note)
     {
         name = name?.Trim();
-        link = link?.Trim();
-        var error = (name is null ? null : ValidateName(name)) ?? (link is null ? null : ValidateLink(link)) ?? (note is null ? null : ValidateNote(note)) ?? Deny(WorkRowKind.Project, projectId);
+        var error = (name is null ? null : ValidateName(name)) ?? (note is null ? null : ValidateNote(note)) ?? Deny(WorkRowKind.Project, projectId);
         if (error is not null)
         {
             return error;
@@ -895,18 +907,17 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             if (current is not null)
             {
                 name = name == current.Name ? null : name;
-                link = link == current.Link ? null : link;
                 note = note == current.Note ? null : note;
             }
-            if (name is null && link is null && note is null)
+            if (name is null && note is null)
             {
                 return null;
             }
 
-            await repository.UpdateProjectAsync(projectId, name, link, note);
+            await repository.UpdateProjectAsync(projectId, name, note);
             if (current is not null)
             {
-                _projects[projectId] = current with { Name = name ?? current.Name, Link = link ?? current.Link, Note = note ?? current.Note };
+                _projects[projectId] = current with { Name = name ?? current.Name, Note = note ?? current.Note };
                 OnChangedLater();
             }
             return null;
@@ -916,6 +927,79 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             _lock.Release();
             FlushChanged();
         }
+    }
+
+    /// <summary>行のリンクを置き換える</summary>
+    /// <param name="owner">付け先の行 (案件・グループ・作業)</param>
+    /// <param name="links">
+    /// 並びの順のリンク
+    /// パスも表示名も空の行は捨てる
+    /// </param>
+    /// <returns>
+    /// 入力の誤りのメッセージ。
+    /// 保存したときと、変わっていないときは null。
+    /// </returns>
+    /// <exception cref="DataFileException">保存に失敗した</exception>
+    public async Task<string?> SetLinksAsync(WorkKey owner, IReadOnlyList<WorkLink> links)
+    {
+        ArgumentNullException.ThrowIfNull(links);
+        if (Deny(owner.Kind, owner.Id) is { } denied)
+        {
+            return denied;
+        }
+
+        List<WorkLink> cleaned = [.. links.Select(link => new WorkLink(link.Path.Trim(), link.Name.Trim())).Where(link => link.Path.Length > 0 || link.Name.Length > 0)];
+        if (ValidateLinks(cleaned) is { } error)
+        {
+            return error;
+        }
+
+        await _lock.WaitAsync();
+        try
+        {
+            var exists = owner.Kind switch
+            {
+                WorkRowKind.Project => _projects.ContainsKey(owner.Id),
+                WorkRowKind.Group => _groups.ContainsKey(owner.Id),
+                _ => _items.ContainsKey(owner.Id),
+            };
+            if (!exists)
+            {
+                return RemovedMessage;
+            }
+            if (cleaned.SequenceEqual(_links.GetValueOrDefault(owner) ?? []))
+            {
+                return null;
+            }
+
+            await repository.SetLinksAsync(owner, cleaned);
+            ApplyLinks(owner, cleaned);
+            OnChangedLater();
+            return null;
+        }
+        finally
+        {
+            _lock.Release();
+            FlushChanged();
+        }
+    }
+
+    /// <summary>行のリンクをメモリに反映する</summary>
+    /// <param name="owner">付け先の行</param>
+    /// <param name="links">リンク</param>
+    /// <returns>内容が変わったら true</returns>
+    private bool ApplyLinks(WorkKey owner, IReadOnlyList<WorkLink> links)
+    {
+        if (links.Count == 0)
+        {
+            return _links.Remove(owner);
+        }
+        if (_links.TryGetValue(owner, out var current) && current.SequenceEqual(links))
+        {
+            return false;
+        }
+        _links[owner] = links;
+        return true;
     }
 
     /// <summary>案件を削除する</summary>
@@ -1108,8 +1192,8 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
                 return RemovedMessage;
             }
 
-            var candidate = current with { Name = updated.Name.Trim(), Link = updated.Link.Trim(), Note = updated.Note };
-            if ((ValidateName(candidate.Name) ?? ValidateLink(candidate.Link) ?? ValidateNote(candidate.Note)) is { } error)
+            var candidate = current with { Name = updated.Name.Trim(), Note = updated.Note };
+            if ((ValidateName(candidate.Name) ?? ValidateNote(candidate.Note)) is { } error)
             {
                 return error;
             }
@@ -1162,7 +1246,6 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             var candidate = current with
             {
                 Name = updated.Name.Trim(),
-                Link = updated.Link.Trim(),
                 ReportExclusion = updated.ReportExclusion,
                 AutoHours = Math.Round(updated.AutoHours, 2),
                 AutoWeekdays = updated.AutoWeekdays,
@@ -1731,6 +1814,17 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             changed |= item.IsDeleted ? _items.Remove(item.Id) : Upsert(_items, item.Id, item);
         }
         changed |= PruneOrphans();
+
+        // 行を反映したあとに、持っている行のリンクを差し替える (追加された行のリンクも入る)
+        foreach (var links in changes.Links.Where(l => l.Owner.Kind switch
+        {
+            WorkRowKind.Project => _projects.ContainsKey(l.Owner.Id),
+            WorkRowKind.Group => _groups.ContainsKey(l.Owner.Id),
+            _ => _items.ContainsKey(l.Owner.Id),
+        }))
+        {
+            changed |= ApplyLinks(links.Owner, links.Links);
+        }
         if (_holdsScheduleRecords)
         {
             PruneScheduleRecords();
@@ -1836,6 +1930,10 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
         {
             _items[item.Id] = item;
         }
+        foreach (var links in data.Links)
+        {
+            ApplyLinks(links.Owner, links.Links);
+        }
         PruneOrphans();
     }
 
@@ -1867,6 +1965,17 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
             _items.Remove(item.Id);
             removed = true;
         }
+
+        // 付け先が無くなったリンクは捨てる (画面に出ないので、戻り値には含めない)
+        foreach (var owner in _links.Keys.Where(owner => owner.Kind switch
+        {
+            WorkRowKind.Project => !_projects.ContainsKey(owner.Id),
+            WorkRowKind.Group => !_groups.ContainsKey(owner.Id),
+            _ => !_items.ContainsKey(owner.Id),
+        }).ToList())
+        {
+            _links.Remove(owner);
+        }
         return removed;
     }
 
@@ -1875,13 +1984,16 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     private void RemoveProjectContent(int projectId)
     {
         _projects.Remove(projectId);
+        _links.Remove(new WorkKey(WorkRowKind.Project, projectId));
         foreach (var id in _groups.Values.Where(g => g.ProjectId == projectId).Select(g => g.Id).ToList())
         {
             _groups.Remove(id);
+            _links.Remove(new WorkKey(WorkRowKind.Group, id));
         }
         foreach (var id in _items.Values.Where(i => i.ProjectId == projectId).Select(i => i.Id).ToList())
         {
             _items.Remove(id);
+            _links.Remove(new WorkKey(WorkRowKind.Work, id));
         }
         _dayRecords.RemoveAll(r => r.ProjectId == projectId);
     }
@@ -2006,14 +2118,24 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
         => note.Length > WorkItemLimits.NoteMaxLength ? $"備考は {WorkItemLimits.NoteMaxLength} 文字までです。" : null;
 
     /// <summary>リンクの誤りを調べる</summary>
-    /// <param name="link">リンク (前後の空白を除いたもの)</param>
+    /// <param name="links">リンク (前後の空白を除いたもの)</param>
     /// <returns>
     /// 画面に出せるメッセージ
     /// 正しければ null
     /// </returns>
-    /// <remarks>長さだけで、開く種類は絞らない。</remarks>
-    private static string? ValidateLink(string link)
-        => link.Length > WorkItemLimits.LinkMaxLength ? $"リンクは {WorkItemLimits.LinkMaxLength} 文字までです。" : null;
+    /// <remarks>パスの有無と長さだけで、開く種類は絞らない。</remarks>
+    private static string? ValidateLinks(IReadOnlyList<WorkLink> links)
+    {
+        if (links.Any(link => link.Path.Length == 0))
+        {
+            return "パスを入力してください。";
+        }
+        if (links.Any(link => link.Path.Length > WorkItemLimits.LinkMaxLength))
+        {
+            return $"パスは {WorkItemLimits.LinkMaxLength} 文字までです。";
+        }
+        return links.Any(link => link.Name.Length > WorkItemLimits.LinkNameMaxLength) ? $"名前は {WorkItemLimits.LinkNameMaxLength} 文字までです。" : null;
+    }
 
     /// <summary>作業の入力の誤りを調べる</summary>
     /// <param name="item">調べる作業</param>
@@ -2024,7 +2146,7 @@ public sealed class WorkItemService(IWorkItemRepository repository, IWorkItemEdi
     /// </returns>
     private static string? ValidateItem(WorkItem item, CodeBook codes)
     {
-        if ((ValidateName(item.Name) ?? ValidateLink(item.Link) ?? ValidateNote(item.Note)) is { } basic)
+        if ((ValidateName(item.Name) ?? ValidateNote(item.Note)) is { } basic)
         {
             return basic;
         }
