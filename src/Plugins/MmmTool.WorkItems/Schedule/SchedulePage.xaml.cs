@@ -188,7 +188,7 @@ public sealed partial class SchedulePage : Page
     /// 行が 1 つも無い間は出さない
     /// 行が無い間は表に案内だけを出すため
     /// </remarks>
-    private void ApplyTotalRow() => TimelineGrid.PinnedTopRows = ViewModel.IsEmpty ? [] : [ViewModel.TotalRow];
+    private void ApplyTotalRow() => TimelineGrid.PinnedTopRows = ViewModel.IsEmpty ? [] : (MmmSdk.WinUI.Controls.ITreeGridRow[])[ViewModel.TotalRow];
 
     /// <summary>実績と状態の列の幅を見出しといちばん長い文字に合わせる</summary>
     /// <remarks>

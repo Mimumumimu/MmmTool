@@ -34,7 +34,7 @@ public sealed partial class CliSetupDialog : ContentDialog
     public async Task<CliSetup> ShowFirstRunAsync()
     {
         _isFirstRun = true;
-        ViewModel.Initialize(CliEnvironment.Windows, [CliTool.ClaudeCode], isReset: false);
+        ViewModel.Initialize(CliEnvironment.Windows, (CliTool[])[CliTool.ClaudeCode], isReset: false);
         Title = "CLI補助の初期設定";
         PrimaryButtonText = "作成";
         DefaultButton = ContentDialogButton.Primary;

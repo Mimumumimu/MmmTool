@@ -130,7 +130,7 @@ public sealed class ScheduleDayGroup : ObservableObject
         var filled = Items.Where(item => item.HasInput).ToList();
         if (filled.Count == 0)
         {
-            return [ScheduleItem.OfDate(Date)];
+            return (ScheduleItem[])[ScheduleItem.OfDate(Date)];
         }
         return filled.Select(item => item.ToItem(Date));
     }

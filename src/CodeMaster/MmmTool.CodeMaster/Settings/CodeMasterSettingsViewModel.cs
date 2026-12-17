@@ -22,7 +22,7 @@ namespace MmmTool.CodeMaster.Settings;
 public sealed partial class CodeMasterSettingsViewModel(IEnumerable<CodeCategoryEditor> editors, ICodeMasterRepository repository, FeatureService features, ICodeMasterDialogService dialogs) : ObservableObject
 {
     /// <summary>登録された区分</summary>
-    private readonly IReadOnlyList<CodeCategoryEditor> _editors = [.. editors];
+    private readonly IReadOnlyList<CodeCategoryEditor> _editors = (CodeCategoryEditor[])[.. editors];
 
     /// <summary>今出している区分</summary>
     /// <remarks>機能がオンのもの</remarks>

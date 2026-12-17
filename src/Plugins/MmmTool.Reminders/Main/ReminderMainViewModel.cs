@@ -176,8 +176,8 @@ public sealed partial class ReminderMainViewModel : ReminderViewModelBase
             return;
         }
 
-        Sync(Pending, [.. targets.Where(target => target.Status != ReminderStatus.Done)]);
-        Sync(Done, [.. targets.Where(target => target.Status == ReminderStatus.Done)]);
+        Sync(Pending, (ReminderTarget[])[.. targets.Where(target => target.Status != ReminderStatus.Done)]);
+        Sync(Done, (ReminderTarget[])[.. targets.Where(target => target.Status == ReminderStatus.Done)]);
 
         HasDone = Done.Count > 0;
         DoneHeader = $"完了 ({Done.Count})";

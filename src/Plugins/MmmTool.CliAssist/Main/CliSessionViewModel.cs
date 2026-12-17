@@ -370,7 +370,7 @@ public sealed partial class CliSessionViewModel : ObservableObject, IDisposable
         if (message.Items is { } children)
         {
             var groupName = string.IsNullOrWhiteSpace(message.Label) ? "(未入力)" : SendText.ToSingleLine(message.Label);
-            return new QuickMessageItem(groupName, null, [.. children.Select(CreateQuickMessageItem)]);
+            return new QuickMessageItem(groupName, null, (QuickMessageItem[])[.. children.Select(CreateQuickMessageItem)]);
         }
 
         var text = message.Text!;

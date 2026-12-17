@@ -9,5 +9,5 @@ namespace MmmTool.Reminders;
 public sealed class ReminderTrayMenuSource(ReminderWindowService windows) : ITrayMenuSource
 {
     /// <inheritdoc />
-    public IReadOnlyList<TrayMenuItem> GetItems() => [TrayMenuItem.Command("リマインダー", windows.ShowAsync)];
+    public IReadOnlyList<TrayMenuItem> GetItems() => (TrayMenuItem[])[TrayMenuItem.Command("リマインダー", windows.ShowAsync)];
 }

@@ -241,7 +241,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     public async Task UpdateAsync(GitRow row)
     {
         static IEnumerable<GitTreeNode> Repositories(GitTreeNode node)
-            => node.IsRepository ? [node] : node.Children.SelectMany(Repositories);
+            => node.IsRepository ? (GitTreeNode[])[node] : node.Children.SelectMany(Repositories);
 
         var targets = Repositories(row.Node).Select(n => _rowsByNode.GetValueOrDefault(n)).OfType<GitRow>().ToList();
         var cancellationToken = _disposed.Token;

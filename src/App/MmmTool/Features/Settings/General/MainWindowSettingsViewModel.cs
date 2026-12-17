@@ -37,7 +37,7 @@ public sealed partial class MainWindowSettingsViewModel : ObservableObject
 
     /// <summary>× ボタンの動きの選択肢の名前</summary>
     /// <remarks><see cref="CloseButtonAction"/> の値の順</remarks>
-    public IReadOnlyList<string> CloseButtonActionNames { get; } = ["トレイに残る", "終了する"];
+    public IReadOnlyList<string> CloseButtonActionNames { get; } = (string[])["トレイに残る", "終了する"];
 
     /// <summary>選んでいる × ボタンの動きの位置</summary>
     /// <remarks>

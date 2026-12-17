@@ -251,7 +251,7 @@ public sealed partial class ReminderInputViewModel : ObservableObject
         {
             // ユーザーの一覧と、リマインダーを無効にされた人を、1 回の問い合わせで読む
             var states = await _users.GetUsersWithFeatureStateAsync(CodeFeatures.Reminders);
-            users = [.. states.Select(state => state.User)];
+            users = (AppUser[])[.. states.Select(state => state.User)];
             disabledIds = [.. states.Where(state => state.IsFeatureDisabled).Select(state => state.User.Id)];
         }
         catch (DataFileException ex)

@@ -198,7 +198,7 @@ public sealed class MessageSyncService(IMessageRepository repository, CurrentUse
                 return;
             }
 
-            _conversations = [.. _conversations.Select(conversation => conversation.Id == conversationId ? conversation with { PeerNotifiable = peerNotifiable } : conversation)];
+            _conversations = (ConversationSummary[])[.. _conversations.Select(conversation => conversation.Id == conversationId ? conversation with { PeerNotifiable = peerNotifiable } : conversation)];
             if (_nextBase.Cursor is { } known)
             {
                 await cache.WriteListAsync(CachedConversationList.Create(_userId, known, _conversations), cancellationToken).ConfigureAwait(false);
@@ -254,7 +254,7 @@ public sealed class MessageSyncService(IMessageRepository repository, CurrentUse
                 return;
             }
 
-            _conversations = [.. _conversations.Select(conversation => conversation.Id == conversationId ? conversation with { UnreadCount = 0 } : conversation)];
+            _conversations = (ConversationSummary[])[.. _conversations.Select(conversation => conversation.Id == conversationId ? conversation with { UnreadCount = 0 } : conversation)];
             if (_nextBase.Cursor is { } known)
             {
                 await cache.WriteListAsync(CachedConversationList.Create(_userId, known, _conversations), cancellationToken).ConfigureAwait(false);
@@ -421,7 +421,7 @@ public sealed class MessageSyncService(IMessageRepository repository, CurrentUse
         // 抜けた会話は、一覧と控えから消す。入り直したときに、古い控えと読み直した分の間に、抜けが出ないようにする
         foreach (var leftId in result.LeftConversationIds)
         {
-            _conversations = [.. _conversations.Where(conversation => conversation.Id != leftId)];
+            _conversations = (ConversationSummary[])[.. _conversations.Where(conversation => conversation.Id != leftId)];
             await cache.WriteMessagesAsync(me, leftId, [], cancellationToken).ConfigureAwait(false);
         }
 
@@ -492,7 +492,7 @@ public sealed class MessageSyncService(IMessageRepository repository, CurrentUse
                     byId[message.Id] = message;
                 }
             }
-            await cache.WriteMessagesAsync(me, group.Key, [.. byId.Values.OrderBy(message => message.Id)], cancellationToken).ConfigureAwait(false);
+            await cache.WriteMessagesAsync(me, group.Key, (ChatMessage[])[.. byId.Values.OrderBy(message => message.Id)], cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -512,6 +512,6 @@ public sealed class MessageSyncService(IMessageRepository repository, CurrentUse
         {
             byId[conversation.Id] = conversation;
         }
-        return [.. byId.Values.OrderByDescending(conversation => conversation.LastMessageId)];
+        return (ConversationSummary[])[.. byId.Values.OrderByDescending(conversation => conversation.LastMessageId)];
     }
 }

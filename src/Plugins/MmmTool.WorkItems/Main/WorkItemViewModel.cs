@@ -209,7 +209,7 @@ public sealed partial class WorkItemViewModel : ObservableObject, IDisposable
         get
         {
             var selectable = _service.Assignees.Where(a => a.IsSelectable).ToList();
-            return
+            return (WorkAssignee[])
             [
                 new WorkAssignee(0, "未割り当て", true),
                 .. selectable.Where(a => a.UserId == _service.UserId),

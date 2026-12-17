@@ -26,7 +26,7 @@ public sealed partial class FeatureAccessItem : ObservableObject
         _changed = changed;
         FeatureNo = feature.FeatureNo;
         Name = feature.DisplayName;
-        Options = [.. feature.Supported.Select(FeatureAccessOption.From)];
+        Options = (FeatureAccessOption[])[.. feature.Supported.Select(FeatureAccessOption.From)];
         Load(feature.Supported[0]);
     }
 
