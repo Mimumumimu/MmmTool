@@ -111,7 +111,7 @@ Data フォルダを丸ごと別の場所にコピーしておけば、上書き
   Data\CliQuickMessages.json   CLI補助のよく使う文
   Data\CliFocusTriggers.json   CLI補助で、通知する文字列
   Data\Links.json              リンク
-  Data\GitSettings.json        Git管理の監視フォルダ・対象外のフォルダ・最終確認の日時
+  Data\GitSettings.json        Git管理の監視フォルダ・対象外のフォルダ・探さないフォルダ名・最終確認の日時
   Data\Reminders.json          リマインダー
   Data\ReminderStates.json     リマインダーの対応状態
   Data\MmmTool.db              作業管理 (SQLite)
@@ -152,6 +152,8 @@ Backlog の API キーやサーバーの接続情報を登録していたとき�
 　　・ブランチ・未コミット・未送信・更新あり・最終確認の日時・最後のコミットが、コマンドを打たずに分かる。
 　　・行の更新ボタンで、その行だけを確認し直せる。
 　　・リモートの確認はアプリの起動時に裏で始めるので、ページを開く前から進む。
+　　・前回見つけたリポジトリを先に並べるので、探し終わるのを待たずに状態が分かる。
+　　・node_modules・build・dest という名前のフォルダの中は探さない。名前は Data\GitSettings.json の excludedNames で変えられる。
 　　・PC に Git が必要。
 　[スケジュール]
 　　・表示している案件を合わせた実績の「総合計」の行を、表のいちばん上に固定して表示。日ごとの合計も出る。

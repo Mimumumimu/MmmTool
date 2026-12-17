@@ -23,6 +23,7 @@ public sealed class JsonGitSettingsRepository(IJsonFileStore store) : IGitSettin
         settings.Folders ??= [];
         settings.Excluded ??= [];
         settings.FetchedAt ??= [];
+        settings.ExcludedNames ??= new GitSettings().ExcludedNames;
         return new(settings, result.RecoveryMessage);
     }
 

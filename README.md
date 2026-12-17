@@ -196,7 +196,7 @@ CLI補助の定型コマンドは、`Data/CliCommands.json` で編集できま�
 | `Data/CliQuickMessages.json` | CLI補助の入力欄に出す、よく使う文とグループ。編集画面で保存したときに作成 |
 | `Data/CliFocusTriggers.json` | CLI補助で、ターミナルの出力に出たら知らせる文字列と、ターミナルへフォーカスも移すか。編集画面で保存したときに作成 |
 | `Data/Links.json` | リンクの構成。無ければ空で作成 |
-| `Data/GitSettings.json` | Git管理の監視フォルダと対象外のフォルダ、最終確認の日時。フォルダを追加したときに作成 |
+| `Data/GitSettings.json` | Git管理の監視フォルダと対象外のフォルダ、探さないフォルダ名、最終確認の日時。フォルダを追加したときに作成 |
 | `Data/MmmTool.db` | 作業管理とノートのデータで、SQLite。無ければ最初に使うときに作成。壊れていたら `MmmTool.broken-日時.db` へ名前を変えて残し、作り直す |
 | `Data/Reminders.json` | リマインダー本体 |
 | `Data/ReminderStates.json` | リマインダーの対応状態 |
@@ -226,6 +226,7 @@ JSON として読めないファイルは、`名前.broken-yyyyMMdd-HHmmss.json`
 - WSL の `/tmp/MmmTool/session_日時/`: CLI補助を WSL で使うときに、`%TEMP%` の代わりに使う、貼り付けた画像の置き場所。
 - WSL の `~/.local/share/Trash/`: WSL 版の「会話履歴の削除」で消した履歴の移動先 (Linux のごみ箱)
 - `Cache\MessageCache.db`: メッセージの控え。会話ごとに、新しい順の 200 件までを、ログインした人ごとに分けて持ちます。消しても、次に開いたときに作り直されます。
+- `Cache\GitRepositories.json`: Git管理が前回見つけたリポジトリのパス。起動して最初に一覧を開くときに、探し終わる前に出すための控えです。消しても、次に開いたときに作り直されます。
 - `Cache\WebView2\`: ターミナルの画面 (WebView2)のキャッシュ。消しても、次に開いたときに作り直されます。他の人が書き込めるとキャッシュを書き換えられるおそれがあるので、`Data` フォルダーと同じく、自分だけが書き込めるフォルダーに置いてください。
 - `Data\Logs\`: エラーのログ。自動では消えません。例外のスタックトレースに、ユーザー名を含むパスが入ることがあるので、ログを他の人に渡すときは、中身を確かめてください。
 

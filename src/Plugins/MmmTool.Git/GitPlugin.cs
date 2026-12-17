@@ -18,6 +18,8 @@ public sealed class GitPlugin : IFeaturePlugin
 
         // 保存先
         services.AddSingleton<IGitSettingsRepository, JsonGitSettingsRepository>();
+        // 前回見つけたリポジトリの一覧の控え (消しても作り直される)
+        services.AddSingleton<IGitRepositoryCache, JsonGitRepositoryCache>();
 
         services.AddSingleton<GitViewModelProvider>();
         services.AddStartupTask<GitStartup>(GitFeature.Key);

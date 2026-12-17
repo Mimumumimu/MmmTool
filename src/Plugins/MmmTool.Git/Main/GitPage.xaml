@@ -164,7 +164,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Git管理" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Git管理" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Text="リポジトリを探しています"
+                    Visibility="{x:Bind ViewModel.IsSearching, Mode=OneWay}" />
+            </StackPanel>
             <ProgressRing
                 Grid.Column="1"
                 Width="20"
