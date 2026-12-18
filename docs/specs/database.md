@@ -491,7 +491,6 @@
 | `UpdatedAt` | 日時 (時差つき・ミリ秒) | `datetimeoffset(3)` | 現在 | 更新日時 (SQL Server は DB の時計、SQLite はアプリが書く) |
 | `UpdatedByUserId` | 整数 | `int` | | 更新者 (`AppUser.Id`)で、0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | 案件名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkProject_UpdatedAt (UpdatedAt)`(差分の取得)
@@ -511,7 +510,6 @@
 | `ParentGroupId` | 整数 | `int` | 0 | 親のグループの `WorkGroup.Id`。0 は案件の直下。0 以上の検査 |
 | `SortOrder` | 整数 | `int` | 0 | 兄弟の中の並びで、グループと作業にまたがる 1 つの数。0 以上の検査 |
 | `Name` | 文字列 (200) | `nvarchar(200)` | | グループ名。1 文字以上 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い |
 | `Note` | 文字列 (1000) | `nvarchar(1000)` | 空文字 | 備考 |
 
 - インデックスは、`IX_WorkGroup_ProjectId_UpdatedAt (ProjectId, UpdatedAt)`(表示する案件の中身の読み込み・差分)
@@ -538,8 +536,7 @@
 | `CompletedDate` | 日付 | `date` | `9999-12-31` | 完了日。未完了は `9999-12-31` |
 | `PlannedHours` | 時間 (小数 2 桁) | `decimal(6,2)` | 0 | 予定時間。0 は予定なし。0 以上の検査 |
 | `ActualTotalHours` | 時間 (小数 2 桁) | `decimal(12,2)` | 0 | 実績の累計。その作業の全員の記録の合計で、記録を保存するたびに計算し直して書く。0 以上の検査 |
-| `Link` | 文字列 (2000) | `nvarchar(2000)` | 空文字 | アプリは使わない。SQL Server にだけある列で、SQLite には無い。位置は実績の累計の次 |
-| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として実績の累計 (SQL Server は `Link`)の次で、状態の前。SQL Server は、`001_CreateTables.sql` が、この位置で作る。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
+| `ReportExclusion` | 0〜2 の整数 | `tinyint` | 0 | 作業報告のどの部分から外すか。0 は外さない、1 は予定にだけ出さず、実績には、ほかの作業と同じ条件で出す、2 は実績にも予定にも出さない。値は `WorkReportExclusion` で、外す範囲が増えるときは、値を足す。ノートの「全員」の人の一覧も、同じ範囲で外す。定例の会議など、報告に書かない作業に付ける。検査 `CK_WorkItem_ReportExclusion` (0・1・2 のどれか)を、SQL Server にも付ける。位置は、行の属性として実績の累計の次で、状態の前。SQL Server は、`001_CreateTables.sql` と `018_DropWorkLinkColumns.sql` を流すと、この位置になる。SQLite は、`Sql/schema.sql` との点検が新しい列を足し、列の置き換え (`SqliteMigrations.ColumnReplacements`)が、古い列 (`ReportExcluded` か `PlanExcluded`)の値を移して、古い列を落とす。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoHours` | 時間 (小数 2 桁) | `decimal(4,2)` | 0 | 自動入力の時間。0 は自動入力しない。0 より大きいと、作業管理のページを開いたとき、システムの今日の記録が無ければ、この時間を入れる。0 以上 24 以下の検査。位置は、行の属性として `ReportExclusion` の次で、状態の前。SQLite は列の位置を決められず、新しい列は末尾に付く |
 | `AutoWeekdays` | 整数 (小) | `tinyint` | 0 | 自動入力する曜日。月 = 1・火 = 2・水 = 4・木 = 8・金 = 16・土 = 32・日 = 64 を足した数で、`Reminder.Weekdays` と同じ。0 と 127 は、どちらも毎日。0 から 127 の検査。位置は `AutoHours` の次 |
 | `StatusCodeNo` | 整数 | `int` | 1 | 状態のコード番号で、コードマスタの機能番号 1・区分 1。Open = 1 / Planned = 2 / InProgress = 3 / Closed = 4 / OnHold = 5 で、コードの列挙と同じ値。表示順は、作業中の次が保留のコード番号 5、その次が完了のコード番号 4 で、コード番号の順とは違う。1 以上の検査で、上限は持たない |
@@ -647,7 +644,7 @@
 - 作るスクリプトは、SQL Server が `017_AddWorkAttribute.sql`、SQLite が `008_AddWorkAttribute.sql`
   - どちらも、案件・グループ・作業の `Link` 列の中身を、1 個目のリンクとして写す
   - SQLite は、写したあとに `Link` 列を落とす。番号つきのスクリプトは起動時の点検より先に流れるので、`008` が表を作ってから写す。
-  - SQL Server の `Link` 列は残っている ([todo.md](../todo.md))
+  - SQL Server は、写したあとに `018_DropWorkLinkColumns.sql` で `Link` 列を落とす
 
 ### ノートの表
 
@@ -1002,6 +999,7 @@
   - MmmTool の `015_AddReminderTimeIndex.sql` が、`Reminder` に、MmmBatch が送る日付と時刻の範囲を探す索引 `IX_Reminder_Date_Time_Weekdays` を足す。削除されていない行だけで、SQLite にはリマインダーの表が無いので足さない。
   - MmmTool の `016_AddNoteAttributeBranchNo.sql` が、`NoteAttribute` の枝番の列を `BranchNo` にし、項目の列 `CodeNo` を足し、2 つの索引を枝番と項目を含む形に作り直す。
   - MmmTool の `017_AddWorkAttribute.sql` が、`WorkAttribute` と 2 つの索引を作り、案件・グループ・作業の `Link` 列の中身を写す。
+  - MmmTool の `018_DropWorkLinkColumns.sql` が、案件・グループ・作業の `Link` 列と、その既定値の制約を落とす。`017` のあとに流す。
   - sqlcmd で流すときは、フィルターつきのインデックスに QUOTED_IDENTIFIER が要るので `-I`、日本語を含むので `-f 65001` を付ける (SSMS は既定でオン)
   - 記録から作業の累計を作り直すスクリプトは `Sql/Maintenance/RebuildActualTotal.sql`
     - 普段は使わない

@@ -34,16 +34,26 @@ CLI補助の定型コマンド「会話履歴の削除」から呼ぶ補助ス�
   - `custom-title` 行は、名前を付けたセッション名で、`/resume` が優先して出す
   - どちらも無ければ最初のユーザー発言、それも無ければ「(発言なし)」
   - `/clear` だけのセッションは「(発言なし)」になる
-- 実行中のセッションかどうかは調べない (実行中かを確実に判定する方法が無いため)
-  - Claude Code はファイルが開かれたままかで判定できず、Kiro は `<id>.lock` の有無が実行中を表すとは限らない
+- 実行中のセッションかどうかは、Claude Code と Kiro の V2 では調べない
+  - 理由: 実行中かを確実に判定する方法が無いため
+  - Kiro の V3 だけ、`.lease` の有無で調べる。Kiro 版の節に書いてある。
+  - Claude Code はファイルが開かれたままかで判定できず、Kiro の V2 は `<id>.lock` の有無が実行中を表すとは限らない
   - Claude Code は、ごみ箱への移動なので間違えても戻せる
   - Kiro は戻せないので、確認の文言に「戻せません」と出し、削除のあとに一覧を取り直して消えたかを確かめる
   - 説明文では、開いているセッションは先に閉じるよう求める
 - Kiro 版 (`Assets/Tools/Remove-KiroSession.ps1`(Windows)・`Assets/Tools/Remove-KiroSession.py`(WSL)): Kiro CLI の会話履歴を、作業フォルダ (cwd)ごとにまとめて選んで削除する
   - 流れ・操作・オプションは Claude Code 版と同じ (PowerShell は `-All` / `-WhatIf`、Python は `--all` / `--what-if`)
   - 呼び方も同じ (`Remove-KiroSession` の `.ps1` / `.py`)
-  - 一覧は `kiro-cli chat --list-sessions --all-cwds --format json` で取る。出力は、作業フォルダごとの配列で、各要素が `cwd` と `sessions` (`sessionId` / `updatedAt` / `messageCount` / `title`)を持つ。WSL 版は Windows の Kiro ではなく、WSL の中の `kiro-cli` を使う。
-  - 削除は `kiro-cli chat --delete-session <sessionId>`
+  - 一覧は、V2 (旧方式)と V3 (新方式)の両方を取り、作業フォルダ (cwd)ごとにまとめる。WSL 版は Windows の Kiro ではなく、WSL の中の `kiro-cli` を使う。
+    - V2 は `kiro-cli chat --list-sessions --all-cwds --format json` で取る。出力は、作業フォルダごとの配列で、各要素が `cwd` と `sessions` (`sessionId` / `updatedAt` / `messageCount` / `title`)を持つ。
+    - V3 は `kiro-cli acp --agent-engine v3` を起動し、標準入出力で 1 行 1 件の JSON-RPC 2.0 をやり取りして取る
+      - `initialize` (`params` は `{"protocolVersion":1,"clientCapabilities":{}}`)のあと、`session/list` を `params` `{}` で送る。`cwd` を付けないと、全作業フォルダの V3 の親が返る。返る項目は `sessionId` / `cwd` / `title` / `updatedAt`。
+      - `nextCursor` が返ったら、`cursor` に入れて続きを取る。取り終えたら、プロセスを終了させる。
+      - 理由: `chat --list-sessions` には V2 しか出ず、`--v3` を付けても、`--all-cwds` を付けても V3 は出ない。`--all-cwds` を外して作業フォルダの中で実行すると、そのフォルダの V3 も出るが、フォルダごとに起動するので遅い。
+      - 決めた人: ユーザーの指示
+    - V2 と V3 を取る間は、スピナーを 1 つだけ出す。
+  - ID の形は、V3 が `sess_` で始まり、V2 は UUID だけで、ぶつからない。同じ ID が両方に出たときは V3 を使う。
+  - 削除は `kiro-cli chat --delete-session <sessionId>`。V2 と V3 のどちらも、これで消える。
   - Kiro の履歴は 1 つの SQLite にあり、ごみ箱へは送れないので、戻せない。確認の文言にも「戻せません」と出す。
   - 公式の削除が消し残す `<id>.history` / `<id>.lock` は、`${KIRO_HOME:-~/.kiro}/sessions/cli` から消す (ID は英数字・ハイフン・アンダースコアだけ受け付ける)
   - v3 のセッションは、削除できていても「session not found」のエラーが出ることがある
@@ -55,9 +65,28 @@ CLI補助の定型コマンド「会話履歴の削除」から呼ぶ補助ス�
     - 部品は `SessionMenu.ps1` の `Invoke-WithSpinner` と `session_menu.py` の `spinner`
     - どちらも、終わると行を消し、Ctrl+C で抜けてもカーソルを戻す
     - 出力がリダイレクトされているときは、動かさず、文言を 1 行だけ出す
-  - ファイルを直接読まず、公式コマンドだけを使う (Kiro の保存の形が変わっても壊れないため)
+  - サブエージェントの会話 (子)は、親の下に出す
+    - 並べ方: 親は新しい順。各親のすぐ下に、子を「└」付きで新しい順に並べる。親の行には「(子 N 件)」と付ける。
+    - 子の取り方 (V3): `session/list` に子は出ない。親ごとに、`params` を `{"_meta":{"kiro":{"filter":{"subagentOf":"<親の ID>"}}}}` にして呼ぶ。1 つの acp プロセスで続けて呼ぶ。
+      - `filter.subagentOf` は Kiro の内部の仕組みで、公式の説明は無い。Kiro を更新すると変わるかもしれないので、取得に失敗したときは、止めて、分かるエラーを出す。
+    - 子の取り方 (V2): 子も `--list-sessions` に普通の行として出る。`<ID>.json` の `parent_session_id` で親を判断する。
+      - 親がもう無い子は、親のない行として出す。V3 の親が無い子は、どの一覧にも出ないので消せない。
+    - 削除: 子だけを選べば、子だけを消す。親を選ぶと、確認の一覧に子も並べ、一緒に消す。
+      - V3 は、親を消すと Kiro が子も消す。そのため、子には `--delete-session` を呼ばず、消し残しのファイルの片付けだけをする。
+      - V2 は、親を消しても子が残る。そのため、子にも `--delete-session` を呼ぶ。
+    - 決めた人: ユーザーの指示
+  - V3 で開いている会話は、削除の対象から外す
+    - `${KIRO_HOME:-~/.kiro}/session-leases/<ID>.lease` がある V3 の会話を、開いているものとして扱う。一覧に「[開いています]」と出す。
+    - 開いている親の子も、開いているものとして扱う。子が開いている親は、親を消すと子も消えてしまうので、開いているものとして扱う。
+    - 対象から外したことは、確認の前に表示する。
+    - V2 は `.lease` が無く、開いているかを判定できないので、外さない。説明文で、先に閉じるよう求める。
+    - 決めた人: ユーザーの指示
+  - 公式コマンドと acp を使うほかに、読むファイルは、V2 の `<ID>.json` (親の ID)と `.lease` の有無だけ。会話の中身は読まない。
+  - Kiro の保存先 (`${KIRO_HOME:-~/.kiro}`)が無ければ、会話データが無いので、`kiro-cli` を動かさず「履歴がありません」で終わる。保存先も作らせない。Windows 側で Kiro CLI を使っていないときも、これで終わる。
   - `kiro-cli` が無ければ「見つかりません」と出して終わる
-  - WSL 版は、応答が 60 秒を超えたら終了する
+  - 応答が 60 秒を超えたら終了する (acp は、1 件の応答ごとに 60 秒)
+  - PowerShell 版は、acp に送る文字列の先頭に BOM が付かないよう、起動する間だけ入力の文字コードを BOM なしの UTF-8 にする
+    - 理由: Windows PowerShell 5.1 は、何もしないと BOM を付けて送り、Kiro が最初の行を読めなくなるため。
   - 日時は UTC の ISO 8601 で届くので、ローカル時刻にして表示する。タイトルは 1 行にして 60 文字で切り詰め、無ければ「(タイトルなし)」。
 - 矢印キーの選択画面は実ターミナルが必要 (入力がリダイレクトされているときは番号入力に切り替わる)
 - 操作: ↑↓ 移動 / Space 選択 / Tab 選択して下へ (Shift+Tab は上へ) / a 全選択 / Enter 決定 (未選択ならカーソル行) / Esc・Backspace 戻る / q・Ctrl+C 終了
