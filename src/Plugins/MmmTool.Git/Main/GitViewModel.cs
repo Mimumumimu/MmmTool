@@ -893,8 +893,24 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
 
     /// <summary>見つけたリポジトリを控えに反映する</summary>
     /// <param name="found">見つけたリポジトリ</param>
+    /// <remarks>
+    /// 一覧から消えたリポジトリの確認の日時も消す
+    /// 移動や削除をしたフォルダの分が保存ファイルに残り続けないようにする
+    /// </remarks>
     private void RememberRepositories(List<string> found)
     {
+        var listed = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
+        var vanished = _settings.FetchedAt.Keys.Where(p => !listed.Contains(p)).ToList();
+        if (vanished.Count > 0)
+        {
+            foreach (var path in vanished)
+            {
+                _settings.FetchedAt.Remove(path);
+            }
+            _hasNewFetchedAt = true;
+            SaveLaterAsync().Forget();
+        }
+
         var isSame = _cachedRepositories.SetEquals(found);
         // 一覧から消えたリポジトリの、未コミットの一覧の控えも消す
         // 消したあとに書かれた分が残らないよう、起動して最初の 1 回は同じ一覧でも消す
