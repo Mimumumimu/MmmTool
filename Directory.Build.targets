@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Visual Studio が、何も変えていないプロジェクトを毎回ビルドするのを防ぐ。
+    Directory.Build.props は XML の説明ファイルを出力にコピーしない設定だが、Visual Studio の最新の状態の確認は、出力にその XML があるはずと数える。
+    コピーしないプロジェクトだけ、確認の一覧から外す。SDK はコピーする設定なので、何も変わらない
+  -->
+  <!-- 一覧を作る処理より前に、元の項目を外す。後から一覧を直しても、Visual Studio が受け取る戻り値には届かないため -->
+  <Target Name="RemoveUncopiedDocFileFromUpToDateCheck"
+          BeforeTargets="CollectUpToDateCheckBuiltDesignTime"
+          Condition="'$(CopyDocumentationFileToOutputDirectory)' == 'false'">
+    <ItemGroup>
+      <FinalDocFile Remove="@(FinalDocFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

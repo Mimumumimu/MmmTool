@@ -36,6 +36,14 @@
       VS の「発行」は RID を参照先にも渡すので、段を作ると、RID の有無で出力先が変わり、先にビルドした DLL を見つけられずに失敗する
     -->
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!--
+      Windows App SDK の XAML コンパイラーの不具合の回避策。何も変えていないビルドでも、全部の XAML を処理し直すのを防ぐ。SDK も同じ設定にしている。
+      値の "," は「指定なし」と同じ意味になる。
+      https://github.com/microsoft/microsoft-ui-xaml/issues/11264
+      修正が入った安定版の WinUI に上げたら、この 2 行を消す
+    -->
+    <EnabledXamlOptionalChanges>,</EnabledXamlOptionalChanges>
+    <DisabledXamlOptionalChanges>,</DisabledXamlOptionalChanges>
   </PropertyGroup>
   <!--
     Release では .pdb (デバッグ情報)を作らず、参照先 (SDK)の .pdb も出力へコピーしない。ユーザーの決定で、Debug では作る。理由は docs/build-and-distribution.md の「決定の理由」
