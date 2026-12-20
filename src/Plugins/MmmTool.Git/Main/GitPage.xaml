@@ -87,6 +87,20 @@
             </Grid>
         </DataTemplate>
 
+        <DataTemplate x:Key="OthersCell" x:DataType="local:GitRow">
+            <HyperlinkButton
+                Padding="8,2"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Click="OnOtherBranchesClick"
+                ToolTipService.ToolTip="{x:Bind OthersText, Mode=OneWay}"
+                Visibility="{x:Bind OthersVisibility, Mode=OneWay}">
+                <TextBlock
+                    Text="{x:Bind OthersText, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+            </HyperlinkButton>
+        </DataTemplate>
+
         <DataTemplate x:Key="ChangedCell" x:DataType="local:GitRow">
             <Grid>
                 <Grid.ColumnDefinitions>

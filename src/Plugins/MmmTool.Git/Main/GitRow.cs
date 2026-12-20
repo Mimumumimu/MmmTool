@@ -134,6 +134,15 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <summary>説明の印の表示</summary>
     public Visibility NoteVisibility => BranchNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>残っているブランチの名前の表示</summary>
+    /// <remarks>無いときは空文字</remarks>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OthersVisibility))]
+    public partial string OthersText { get; private set; } = "";
+
+    /// <summary>残っているブランチの説明を開くボタンの表示</summary>
+    public Visibility OthersVisibility => OthersText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>未コミットの表示</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CountButtonVisibility), nameof(CountTextVisibility))]
@@ -187,6 +196,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public void Show(GitRepositoryStatus status)
     {
         (BranchText, BranchNote) = Branch(status);
+        OthersText = string.Join("、", status.OtherBranchNames ?? []);
         (AheadText, AheadOpacity) = Count(status.Ahead);
         (BehindText, BehindOpacity) = Count(status.Behind);
         CommitText = status.LastCommitAt is { } at
@@ -222,6 +232,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public void CopyStatusFrom(GitRow old)
     {
         (BranchText, BranchNote, CommitText) = (old.BranchText, old.BranchNote, old.CommitText);
+        OthersText = old.OthersText;
         (AheadText, AheadOpacity) = (old.AheadText, old.AheadOpacity);
         (BehindText, BehindOpacity) = (old.BehindText, old.BehindOpacity);
         CheckedText = old.CheckedText;

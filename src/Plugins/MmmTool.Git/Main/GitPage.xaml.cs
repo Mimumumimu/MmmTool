@@ -31,6 +31,12 @@ public sealed partial class GitPage : Page
     /// <remarks>ポップアップの内側の余白と枠と下のボタンの分</remarks>
     private const double FileListVerticalSpace = 96;
 
+    /// <summary>ブランチの一覧の高さの上限</summary>
+    private const double OtherBranchesMaxHeight = 320;
+
+    /// <summary>ブランチの一覧の幅</summary>
+    private const double OtherBranchesWidth = 360;
+
     /// <summary>クリップボード</summary>
     private readonly IClipboardService _clipboard;
 
@@ -88,6 +94,7 @@ public sealed partial class GitPage : Page
         // 表のセルの文字と同じ字形で測る
         _measurer.FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"];
         _measurer.FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"];
+        TreeGrid.Columns.Add(Column("Others", "残っているブランチ (branch)", 220, "OthersCell"));
         TreeGrid.Columns.Add(Column("Changed", "未コミット (commit)", 140, "ChangedCell"));
         TreeGrid.Columns.Add(Column("Ahead", "未送信 (push)", 120, "AheadCell"));
         TreeGrid.Columns.Add(Column("Behind", "更新あり (fetch)", 130, "BehindCell"));
@@ -359,6 +366,88 @@ public sealed partial class GitPage : Page
             flyout.Closed -= OnClosed;
             cancellation.Dispose();
         }
+    }
+
+    /// <summary>ほかの手元のブランチの一覧を出す</summary>
+    /// <param name="sender">ブランチ名のボタン</param>
+    /// <param name="e">イベントの内容</param>
+    private void OnOtherBranchesClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement button && TreeGridView.GetRow(button) is GitRow row)
+        {
+            ShowOtherBranchesAsync(button, row).Forget();
+        }
+    }
+
+    /// <summary>名前の下にブランチの説明の窓を開いて読む</summary>
+    /// <param name="button">ブランチ名のボタン</param>
+    /// <param name="row">対象の行</param>
+    /// <returns>表示の完了を表すタスク</returns>
+    /// <remarks>窓を閉じたら読み取りをやめる</remarks>
+    private async Task ShowOtherBranchesAsync(FrameworkElement button, GitRow row)
+    {
+        // 読み取り中の見せ方は、未コミットの窓とそろえる
+        var reading = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 8 };
+        reading.Children.Add(new ProgressRing { IsActive = true });
+        reading.Children.Add(new TextBlock { Text = "読み取り中", HorizontalAlignment = HorizontalAlignment.Center });
+
+        // 右の余白は、常に出すスクロールバーが文字に重ならないため
+        var scroller = new ScrollViewer { MaxHeight = OtherBranchesMaxHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Visible, Padding = new Thickness(0, 0, 16, 0) };
+        var content = new StackPanel { Spacing = 12, Width = OtherBranchesWidth };
+        content.Children.Add(reading);
+        content.Children.Add(scroller);
+        var flyout = new Flyout { Content = content, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+
+        var cancellation = new CancellationTokenSource();
+        void OnClosed(object? sender, object e) => cancellation.Cancel();
+        flyout.Closed += OnClosed;
+        try
+        {
+            flyout.ShowAt(button);
+            var read = await ViewModel.ReadOtherBranchesAsync(row, cancellation.Token);
+            scroller.Content = read?.Branches is { } branches
+                ? BranchList(branches)
+                : new TextBlock { Text = read?.Command.IsTimedOut == true ? "時間内に終わりませんでした" : "読めませんでした" };
+            reading.Visibility = Visibility.Collapsed;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // 窓を閉じたので、読み取りの結果は要らない
+        }
+        finally
+        {
+            flyout.Closed -= OnClosed;
+            cancellation.Dispose();
+        }
+    }
+
+    /// <summary>ブランチごとに分かっている事実を並べる</summary>
+    /// <param name="branches">ブランチの一覧</param>
+    /// <returns>見出しと事実の行を縦に並べた入れ物</returns>
+    private static StackPanel BranchList(IReadOnlyList<GitBranch> branches)
+    {
+        var list = new StackPanel { Spacing = 16 };
+        var thisYear = DateTimeOffset.Now.Year;
+        var heading = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
+        foreach (var branch in branches)
+        {
+            // 見出しは、削除したらどうなるかを言う。リモートが無いリポジトリでは、サーバーと比べられない
+            var (title, fact) = branch.Unsent switch
+            {
+                null => ($"{branch.Name} が残っています", "サーバーの登録が無いので、サーバーにあるかは確かめられません"),
+                0 => ($"{branch.Name} は削除しても何も失われません", "内容はすべてサーバーにあります"),
+                var unsent => ($"{branch.Name} を削除すると作業が失われます", $"この PC だけにある作業が {unsent} 件あります"),
+            };
+            var block = new StackPanel { Spacing = 4 };
+            block.Children.Add(new TextBlock { Text = title, Style = heading, TextWrapping = TextWrapping.Wrap });
+            block.Children.Add(new TextBlock { Text = $"・{fact}", TextWrapping = TextWrapping.Wrap });
+
+            // 何年のものかが分かるようにする
+            var committedAt = branch.LastCommitAt.ToLocalTime();
+            block.Children.Add(new TextBlock { Text = $"・最後に更新されたのは {committedAt.ToString(committedAt.Year == thisYear ? "M/d" : "yyyy/M/d")} です" });
+            list.Children.Add(block);
+        }
+        return list;
     }
 
     /// <summary>変更の種類の名前を返す</summary>

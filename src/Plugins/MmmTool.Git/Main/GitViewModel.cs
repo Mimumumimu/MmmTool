@@ -366,6 +366,21 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
         return read;
     }
 
+    /// <summary>1 つのリポジトリのほかの手元のブランチを読む</summary>
+    /// <param name="row">対象の行</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>
+    /// 読み取りの結果
+    /// git.exe が無ければ null
+    /// </returns>
+    public async Task<GitBranchesReadResult?> ReadOtherBranchesAsync(GitRow row, CancellationToken cancellationToken)
+    {
+        var client = await Task.Run(GitClient.Locate, cancellationToken);
+        return client is null
+            ? null
+            : await Task.Run(() => client.ReadOtherBranchesAsync(row.FullPath, cancellationToken), cancellationToken);
+    }
+
     /// <summary>持っている未コミットの一覧を返す</summary>
     /// <param name="row">対象の行</param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
@@ -959,7 +974,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <param name="saved">控えに残す状態</param>
     private void Remember(string path, GitSavedStatus saved)
     {
-        if (_statuses.GetValueOrDefault(path) == saved)
+        if (saved.IsSameAs(_statuses.GetValueOrDefault(path)))
         {
             return;
         }

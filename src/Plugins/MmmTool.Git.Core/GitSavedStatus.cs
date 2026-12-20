@@ -15,6 +15,7 @@ namespace MmmTool.Git.Core;
 /// <param name="LastCommitSubject">最後のコミットの件名</param>
 /// <param name="ContainingBranch">今のコミットを含むリモートのブランチ名</param>
 /// <param name="IsPinnedByParent">親のリポジトリが指定したコミットか</param>
+/// <param name="OtherBranchNames">今のブランチのほかの手元のブランチの名前</param>
 public sealed record GitSavedStatus(
     string? Branch,
     int? ChangedFiles,
@@ -23,7 +24,8 @@ public sealed record GitSavedStatus(
     DateTimeOffset? LastCommitAt,
     string? LastCommitSubject,
     string? ContainingBranch,
-    bool IsPinnedByParent)
+    bool IsPinnedByParent,
+    IReadOnlyList<string>? OtherBranchNames = null)
 {
     /// <summary>読み取った状態から作る</summary>
     /// <param name="status">読み取った状態</param>
@@ -39,11 +41,21 @@ public sealed record GitSavedStatus(
             status.LastCommitAt,
             status.LastCommitSubject,
             status.ContainingBranch,
-            status.IsPinnedByParent);
+            status.IsPinnedByParent,
+            status.OtherBranchNames);
     }
 
     /// <summary>読み取った状態の形に戻す</summary>
     /// <returns>状態</returns>
     public GitRepositoryStatus ToStatus()
-        => new(Branch, Ahead, Behind, LastCommitAt, LastCommitSubject, ContainingBranch, IsPinnedByParent);
+        => new(Branch, Ahead, Behind, LastCommitAt, LastCommitSubject, ContainingBranch, IsPinnedByParent, OtherBranchNames);
+
+    /// <summary>控えの中身が同じかを調べる</summary>
+    /// <param name="other">比べる相手</param>
+    /// <returns>全部の項目が同じなら true</returns>
+    /// <remarks>レコードの比較はブランチの一覧を中身で比べないので、別に比べる。</remarks>
+    public bool IsSameAs(GitSavedStatus? other)
+        => other is not null
+            && this with { OtherBranchNames = other.OtherBranchNames } == other
+            && (OtherBranchNames ?? []).SequenceEqual(other.OtherBranchNames ?? []);
 }
