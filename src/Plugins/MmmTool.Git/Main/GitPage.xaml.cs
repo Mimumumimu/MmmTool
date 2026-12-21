@@ -7,12 +7,18 @@ using Microsoft.UI.Xaml.Media;
 using MmmSdk.Core.Components.Git;
 using MmmSdk.Core.Utilities;
 using MmmSdk.WinUI.Components.Clipboards;
+using MmmSdk.WinUI.Components.Pages;
 using MmmSdk.WinUI.Controls;
 
 namespace MmmTool.Git.Main;
 
 /// <summary>Git 管理のページ</summary>
-public sealed partial class GitPage : Page
+/// <remarks>
+/// 一覧の行は、ページより長く生きる <see cref="GitViewModel"/> が持つ。
+/// 行から見ると、ページは先に消える側になる。
+/// ページを捨てるときは <see cref="Release"/> で一覧との結び付きを外す。
+/// </remarks>
+public sealed partial class GitPage : Page, IReleasablePage
 {
     /// <summary>ファイルの一覧の幅</summary>
     private const double FileListWidth = 560;
@@ -111,6 +117,13 @@ public sealed partial class GitPage : Page
 
     /// <summary>ページの ViewModel</summary>
     public GitViewModel ViewModel { get; }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 外す・戻す・機能をオフにするときに、捨てるページが一覧の行に掴まれ続けないようにする。
+    /// 一覧の行は ViewModel が持ち、ViewModel はページを捨てたあとも残るため。
+    /// </remarks>
+    public void Release() => TreeGrid.ItemsSource = null;
 
     /// <summary>列の定義を作る</summary>
     /// <param name="key">列のキー</param>
@@ -509,5 +522,34 @@ public sealed partial class GitPage : Page
         var exclude = new MenuFlyoutItem { Text = "対象外にする", IsEnabled = row.Level > 0 && ViewModel.CanEditFolders };
         exclude.Click += (_, _) => ViewModel.ExcludeAsync(row).Forget();
         menu.Items.Add(exclude);
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        // 監視フォルダの行は名前がフルパスそのままで、2 つの項目が同じ文字列になるため、名前のほうは押せなくする
+        var nameCopy = CopyItem("名前をコピー", row.Name);
+        nameCopy.IsEnabled = !string.Equals(row.Name, row.FullPath, StringComparison.Ordinal);
+        menu.Items.Add(nameCopy);
+        menu.Items.Add(CopyItem("フルパスをコピー", row.FullPath));
+    }
+
+    /// <summary>文字列をクリップボードへ載せるメニュー項目を作る</summary>
+    /// <param name="text">項目の文字</param>
+    /// <param name="value">コピーする文字列</param>
+    /// <returns>メニュー項目</returns>
+    /// <remarks>他のアプリがクリップボードを使っていて書けないときは一覧の上のエラー表示で知らせる</remarks>
+    private MenuFlyoutItem CopyItem(string text, string value)
+    {
+        var item = new MenuFlyoutItem { Text = text };
+        item.Click += (_, _) =>
+        {
+            try
+            {
+                _clipboard.SetText(value);
+            }
+            catch (COMException)
+            {
+                ViewModel.Error.Show("クリップボードに書けませんでした。他のアプリが使っているときは、少し待ってからもう一度行ってください。");
+            }
+        };
+        return item;
     }
 }

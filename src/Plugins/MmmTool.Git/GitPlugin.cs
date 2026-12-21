@@ -23,6 +23,6 @@ public sealed class GitPlugin : IFeaturePlugin
 
         services.AddSingleton<GitViewModelProvider>();
         services.AddStartupTask<GitStartup>(GitFeature.Key);
-        services.AddNavigationPage<GitPage>(GitFeature.DisplayName, "", NavigationArea.Top, GitFeature.Key);
+        services.AddNavigationPage<GitPage>(GitFeature.DisplayName, "", NavigationArea.Top, GitFeature.Key, canDetach: true);
     }
 }
