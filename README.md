@@ -200,7 +200,7 @@ CLI補助の定型コマンドは、`Data/CliCommands.json` で編集できま�
 | `Data/MmmTool.db` | 作業管理とノートのデータで、SQLite。無ければ最初に使うときに作成。壊れていたら `MmmTool.broken-日時.db` へ名前を変えて残し、作り直す |
 | `Data/Reminders.json` | リマインダー本体 |
 | `Data/ReminderStates.json` | リマインダーの対応状態 |
-| `Data/AppSettings.json` | アプリ共通の設定で、ウィンドウ位置・スヌーズ間隔・読み上げの音量・サイドバーの幅・作業管理の表示の設定・リマインダーのまとめて追加で前回選んだ内容など。キーの一覧は [docs/specs/storage.md](docs/specs/storage.md) にある |
+| `Data/AppSettings.json` | アプリ共通の設定で、ウィンドウ位置・スヌーズ間隔・読み上げの音量・サイドバーの幅・作業管理の表示の設定・リマインダーのまとめて追加で前回選んだ内容など |
 
 JSON として読めないファイルは、`名前.broken-yyyyMMdd-HHmmss.json` に名前を変えて同じフォルダーに退避し、新しく作り直します。  
 退避したファイルは自動では消えないので、必要な内容を戻したら削除してください。
@@ -215,8 +215,6 @@ JSON として読めないファイルは、`名前.broken-yyyyMMdd-HHmmss.json`
 - 通知先と、機能ごとの「通知を受け取る」のオン・オフは、`Data` フォルダーではなく、SQL Server のユーザーごとの設定に保存します。
 - 起動時にログインが必要です。最初は「新規登録」でログイン名・表示名・パスワードを決めます。ログイン情報は、この PC(Windows アカウントごと)の資格情報マネージャーに覚え、次の起動からは自動でログインします。
 - 表は、`src/Data/MmmTool.Data.SqlServer/Sql/` の `001_CreateTables.sql` を流して作ります。アプリが使うログインには、`dbo` スキーマの読み書き (`SELECT`・`INSERT`・`UPDATE`・`DELETE`)だけを与えます。
-
-接続・ログイン・パスワードの再設定などの詳しいことは、[docs/specs/database.md](docs/specs/database.md) と [docs/specs/settings.md](docs/specs/settings.md) にあります。
 
 ### そのほかのファイル
 
@@ -357,8 +355,6 @@ MmmTool_<バージョン>\
 - `README.txt` の元は `src/App/MmmTool/Distribution/README.txt`、`LICENSE.txt` はリポジトリ直下のものです。`THIRD-PARTY-NOTICES.txt` は、発行のたびに、配布物に入るパッケージから自動で作ります。
 - `MmmTool.exe` の横のフォルダーは `Assets`(配布物)と `Lib`(使っているライブラリの DLL)だけです。実行すると `Data`(アプリが書くもの)ができます。`Lib` の DLL の場所は `MmmTool.deps.json` に書いてあるので、`Lib` を動かしたり、DLL を `MmmTool.exe` の横へ移したりしないでください。起動できなくなります。
 
-発行の設定と配布物の決まりは、[docs/build-and-distribution.md](docs/build-and-distribution.md) にあります。
-
 ## MmmSdk を更新するとき
 
 SDK を直したら、先にサブモジュールの中でコミット・push し、そのあと MmmTool 側で「新しいコミットを指す」変更をコミットします。  
@@ -398,20 +394,7 @@ git submodule update --remote external/MmmSdk
 `order` はサイドバー・トレイ・設定の並び順の値で、小さいほど先です。  
 トレイだけ別の順にするときは `trayOrder: n` も渡します。  
 機能を外すときは、参照と 1 行を削除します。  
-使わない機能を含まない配布物を作れます。  
-詳しくは [docs/architecture.md](docs/architecture.md) にあります。
-
-## ドキュメント
-
-設計と仕様は `docs/` にまとめています。
-
-| ファイル | 内容 |
-| --- | --- |
-| [docs/architecture.md](docs/architecture.md) | 全体構成 (プロジェクト・フォルダー・DI・起動と終了・エラーの扱い)と、その決定の理由 |
-| [docs/build-and-distribution.md](docs/build-and-distribution.md) | ビルドの共通設定・配布 (発行・配布物・ライセンス)と、その決定の理由 |
-| `docs/specs/` | 機能ごとの仕様と実装メモ、決定の理由 (Backlog・CLI補助・クリップボード転送・リンク・メッセージ・MmmBatch・ノート・リマインダー・ツール・Git管理・トレイとメイン画面・設定・保存・DB・作業管理) |
-| [docs/todo.md](docs/todo.md) | 未実装・残りの作業 |
-| `external/MmmSdk/docs/` | 共有部品 (JSON の保存・設定ストア・通知ダイアログ・確認ダイアログ・タスクトレイ・ConPTY・ターミナル・コントロール)の仕様と、構成の決定の理由 |
+使わない機能を含まない配布物を作れます。
 
 ## バージョン
 
