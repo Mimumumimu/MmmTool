@@ -9,6 +9,9 @@ namespace MmmTool.Git.Main;
 /// <summary>一覧の 1 行</summary>
 public sealed partial class GitRow : ObservableObject, ITreeGridRow
 {
+    /// <summary>追跡先がサーバーで削除されたブランチに添える文字</summary>
+    public const string RemoteDeletedText = "サーバーで削除済み (gone)";
+
     /// <summary>数が 0 の欄の濃さ</summary>
     private const double MutedOpacity = 0.45;
 
@@ -125,8 +128,16 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <summary>今のブランチの欄に出す文字</summary>
     public string BranchDisplay => IsReadingLocal && BranchText.Length == 0 ? "読み取り中" : BranchText;
 
-    /// <summary>ブランチにいないときの説明</summary>
-    /// <remarks>ブランチにいるときは空文字</remarks>
+    /// <summary>今のブランチがサーバーで削除済みか</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoteDeletedVisibility))]
+    public partial bool IsBranchRemoteDeleted { get; private set; }
+
+    /// <summary>今のブランチに添える文字の表示</summary>
+    public Visibility RemoteDeletedVisibility => IsBranchRemoteDeleted ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>今のブランチの状態の説明</summary>
+    /// <remarks>説明が要らない状態では空文字</remarks>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NoteVisibility))]
     public partial string BranchNote { get; private set; } = "";
@@ -196,7 +207,8 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public void Show(GitRepositoryStatus status)
     {
         (BranchText, BranchNote) = Branch(status);
-        OthersText = string.Join("、", status.OtherBranchNames ?? []);
+        IsBranchRemoteDeleted = status.Branch is { } current && IsRemoteDeleted(current, status);
+        OthersText = string.Join("、", (status.OtherBranchNames ?? []).Select(name => WithRemoteState(name, status)));
         (AheadText, AheadOpacity) = Count(status.Ahead);
         (BehindText, BehindOpacity) = Count(status.Behind);
         CommitText = status.LastCommitAt is { } at
@@ -232,7 +244,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public void CopyStatusFrom(GitRow old)
     {
         (BranchText, BranchNote, CommitText) = (old.BranchText, old.BranchNote, old.CommitText);
-        OthersText = old.OthersText;
+        (IsBranchRemoteDeleted, OthersText) = (old.IsBranchRemoteDeleted, old.OthersText);
         (AheadText, AheadOpacity) = (old.AheadText, old.AheadOpacity);
         (BehindText, BehindOpacity) = (old.BehindText, old.BehindOpacity);
         CheckedText = old.CheckedText;
@@ -255,7 +267,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     {
         if (status.Branch is { } branch)
         {
-            return (branch, "");
+            return (branch, IsRemoteDeleted(branch, status) ? "サーバーにこのブランチがないため、プルできません (pull)。" : "");
         }
 
         var taken = status.IsPinnedByParent
@@ -265,6 +277,20 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
             ? ($"{source} の中身 (detached)", $"{taken}\n{source} ブランチには乗っていません。\n使うだけなら、このままで問題ありません。")
             : ("ブランチなし (detached)", $"{taken}\nどのブランチにも乗っていません。\nこのままコミットすると、あとで見失いやすくなります。");
     }
+
+    /// <summary>ブランチ名にサーバーで削除済みかを添える</summary>
+    /// <param name="name">ブランチ名</param>
+    /// <param name="status">リポジトリの状態</param>
+    /// <returns>画面に出す文字</returns>
+    private static string WithRemoteState(string name, GitRepositoryStatus status)
+        => IsRemoteDeleted(name, status) ? $"{name}　{RemoteDeletedText}" : name;
+
+    /// <summary>サーバーで削除済みのブランチか</summary>
+    /// <param name="name">ブランチ名</param>
+    /// <param name="status">リポジトリの状態</param>
+    /// <returns>削除済みなら true</returns>
+    private static bool IsRemoteDeleted(string name, GitRepositoryStatus status)
+        => status.RemoteDeletedBranchNames?.Contains(name) == true;
 
     /// <summary>数の欄の表示と濃さを返す</summary>
     /// <param name="count">

@@ -1387,6 +1387,12 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <returns>確認の完了を表すタスク</returns>
     private async Task FetchRowAsync(GitClient client, GitRow row, bool allowPrompt, CancellationToken cancellationToken)
     {
+        // 利用者が操作していないのに、送っていないコミットがブランチから外れるのを防ぐ
+        if (!allowPrompt && await Task.Run(() => client.FetchMovesLocalBranchesAsync(row.FullPath, cancellationToken), cancellationToken))
+        {
+            return;
+        }
+
         var fetched = await Task.Run(() => client.FetchAsync(row.FullPath, allowPrompt, cancellationToken), cancellationToken);
         if (!fetched.Succeeded)
         {

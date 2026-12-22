@@ -54,7 +54,8 @@ public sealed partial class GitPage : Page, IReleasablePage
     private const double NameMaxWidth = 480;
 
     /// <summary>ブランチの列の幅</summary>
-    private const double BranchWidth = 240;
+    /// <remarks>短いブランチ名と「サーバーで削除済み (gone)」が並んで収まる幅</remarks>
+    private const double BranchWidth = 310;
 
     /// <summary>リポジトリの列</summary>
     private readonly TreeGridColumn _nameColumn;
@@ -100,7 +101,7 @@ public sealed partial class GitPage : Page, IReleasablePage
         // 表のセルの文字と同じ字形で測る
         _measurer.FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"];
         _measurer.FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"];
-        TreeGrid.Columns.Add(Column("Others", "残っているブランチ (branch)", 220, "OthersCell"));
+        TreeGrid.Columns.Add(Column("Others", "残っているブランチ (branch)", BranchWidth, "OthersCell"));
         TreeGrid.Columns.Add(Column("Changed", "未コミット (commit)", 140, "ChangedCell"));
         TreeGrid.Columns.Add(Column("Ahead", "未送信 (push)", 120, "AheadCell"));
         TreeGrid.Columns.Add(Column("Behind", "更新あり (fetch)", 130, "BehindCell"));
@@ -444,16 +445,24 @@ public sealed partial class GitPage : Page, IReleasablePage
         var heading = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"];
         foreach (var branch in branches)
         {
-            // 見出しは、削除したらどうなるかを言う。リモートが無いリポジトリでは、サーバーと比べられない
-            var (title, fact) = branch.Unsent switch
+            // 見出しは、今どうなっているかを言う。リモートが無いリポジトリでは、サーバーと比べられない
+            var title = branch.Unsent switch
             {
-                null => ($"{branch.Name} が残っています", "サーバーの登録が無いので、サーバーにあるかは確かめられません"),
-                0 => ($"{branch.Name} は削除しても何も失われません", "内容はすべてサーバーにあります"),
-                var unsent => ($"{branch.Name} を削除すると作業が失われます", $"この PC だけにある作業が {unsent} 件あります"),
+                null => $"{branch.Name} が残っています",
+                0 when branch.IsRemoteDeleted => $"{branch.Name} の内容はすべてサーバーのほかのブランチにあります",
+                0 => $"{branch.Name} の内容はすべてサーバーにあります",
+                var unsent => $"{branch.Name} に、この PC だけにあるコミットが {unsent} 件あります",
             };
             var block = new StackPanel { Spacing = 4 };
             block.Children.Add(new TextBlock { Text = title, Style = heading, TextWrapping = TextWrapping.Wrap });
-            block.Children.Add(new TextBlock { Text = $"・{fact}", TextWrapping = TextWrapping.Wrap });
+            if (branch.IsRemoteDeleted)
+            {
+                block.Children.Add(new TextBlock { Text = $"・{GitRow.RemoteDeletedText}", TextWrapping = TextWrapping.Wrap });
+            }
+            if (branch.Unsent is null)
+            {
+                block.Children.Add(new TextBlock { Text = "・サーバーの登録が無いので、サーバーにあるかは確かめられません", TextWrapping = TextWrapping.Wrap });
+            }
 
             // 何年のものかが分かるようにする
             var committedAt = branch.LastCommitAt.ToLocalTime();

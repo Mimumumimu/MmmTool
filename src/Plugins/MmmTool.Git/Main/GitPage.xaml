@@ -52,10 +52,23 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock
-                    Style="{StaticResource CellTextStyle}"
-                    Text="{x:Bind BranchDisplay, Mode=OneWay}"
-                    ToolTipService.ToolTip="{x:Bind BranchDisplay, Mode=OneWay}" />
+                <!-- 左に寄せて、添える文字を名前のすぐ右に置く。列が狭いときは名前だけを省略する -->
+                <Grid HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Style="{StaticResource CellTextStyle}"
+                        Text="{x:Bind BranchDisplay, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind BranchDisplay, Mode=OneWay}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="0,0,8,0"
+                        Style="{StaticResource CellTextStyle}"
+                        Text="{x:Bind local:GitRow.RemoteDeletedText}"
+                        Visibility="{x:Bind RemoteDeletedVisibility, Mode=OneWay}" />
+                </Grid>
                 <ProgressRing
                     Grid.Column="1"
                     Width="14"
