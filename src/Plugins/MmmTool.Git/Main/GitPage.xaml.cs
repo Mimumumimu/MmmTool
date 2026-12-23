@@ -92,6 +92,7 @@ public sealed partial class GitPage : Page, IReleasablePage
         _nameColumn = Column("Name", "リポジトリ", NameMinWidth, "NameCell", frozen: true, tree: true);
         _nameColumn.IsResizable = true;
         TreeGrid.Columns.Add(_nameColumn);
+        TreeGrid.Columns.Add(Column("Size", "容量", 120, "SizeCell"));
         var branchColumn = Column("Branch", "今のブランチ (branch)", BranchWidth, "BranchCell");
         branchColumn.IsResizable = true;
         TreeGrid.Columns.Add(branchColumn);

@@ -292,6 +292,8 @@
   <div class="tip">「更新あり」は、アプリを起動したときと、更新ボタンを押したときに、リモートへ問い合わせて調べます。ほかの項目や別のアプリから戻ったときは、コミットや push のような git の操作があったリポジトリだけを読み直し、リモートへは問い合わせません。ファイルを保存しただけのときは、行の更新ボタンを押してください。手元のファイルは変わりません。新しく clone したリポジトリは、更新ボタンを押すか、アプリを起動し直すと出ます。</div>
   <div class="tip">一覧に出したくないフォルダは、行を右クリックして <span class="ui">対象外にする</span> を選びます。<span class="ui">監視フォルダ</span> の中の <span class="ui">戻す</span> で、また出ます。</div>
   <div class="tip"><code>node_modules</code>・<code>build</code>・<code>dest</code> という名前のフォルダの中は探さないので、その中のリポジトリは一覧に出ません。名前を変えるときは、MmmTool を終了してから、<code>Data\GitSettings.json</code> の <code>excludedNames</code> を書き換えます。</div>
+  <div class="tip">「容量」は、<code>.git</code> や中のリポジトリも含めたフォルダ全体の大きさです。アプリを起動したときと、更新ボタンを押したときに調べます。調べている間も、更新ボタンは押せます。</div>
+  <div class="tip">WSL の中のリポジトリは、WSL に入っている Git で読みます。WSL に Git が無いときは、Windows の Git で読みます。止まっている WSL は起動します。リモートへの問い合わせには Windows の Git のログインを使います。WSL の Git に認証を設定してあるときは、その設定を使います。<code>git@</code> で始まるリモートには、WSL の中の SSH の鍵が要ります。パスフレーズの入力が要る鍵は使えません。</div>
 </section>
 
 <section id="reminder" style="--c: var(--c-rem)">

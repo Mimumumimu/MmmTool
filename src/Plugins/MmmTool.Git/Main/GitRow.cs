@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using MmmSdk.Core.Components.Git;
+using MmmSdk.Core.Utilities;
 using MmmSdk.WinUI.Controls;
 using MmmTool.Git.Core;
 
@@ -56,7 +57,10 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public partial bool IsBusy { get; set; }
 
     /// <summary>この行の更新を始められるか</summary>
-    /// <remarks>この行を読むか確認するか数える間は始められない</remarks>
+    /// <remarks>
+    /// この行を読むか確認するか数える間は始められない
+    /// 容量は時間がかかるので調べている間も始められる
+    /// </remarks>
     public bool CanUpdate => !IsBusy && !IsWaitingLocal && !IsReadingLocal && !IsWaitingRemote && !IsFetchingRemote && !IsWaitingCount && !IsCounting;
 
     /// <summary>行の更新ボタンの表示</summary>
@@ -119,6 +123,36 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
 
     /// <summary>数えられなかった印の表示</summary>
     public Visibility CountProblemVisibility => CountProblem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>容量の表示</summary>
+    /// <remarks>まだ調べていなければ空文字</remarks>
+    [ObservableProperty]
+    public partial string SizeText { get; private set; } = "";
+
+    /// <summary>容量を調べている途中か</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeRingVisibility))]
+    public partial bool IsSizing { get; set; }
+
+    /// <summary>容量を調べる輪の表示</summary>
+    public Visibility SizeRingVisibility => IsSizing ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>容量を調べる順番を待っているか</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeWaitVisibility))]
+    public partial bool IsWaitingSize { get; set; }
+
+    /// <summary>容量を調べる順番待ちの印の表示</summary>
+    public Visibility SizeWaitVisibility => IsWaitingSize ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>容量を調べられなかった理由</summary>
+    /// <remarks>調べられたときは空文字</remarks>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeProblemVisibility))]
+    public partial string SizeProblem { get; private set; } = "";
+
+    /// <summary>容量を調べられなかった印の表示</summary>
+    public Visibility SizeProblemVisibility => SizeProblem.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>今のブランチの表示</summary>
     [ObservableProperty]
@@ -229,6 +263,19 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <remarks>前に数えた件数は残す</remarks>
     public void ShowCountProblem(string message) => CountProblem = message;
 
+    /// <summary>容量を表示にする</summary>
+    /// <param name="bytes">容量のバイト数</param>
+    public void ShowSize(long bytes)
+    {
+        SizeText = FileSizeFormatter.Format(bytes);
+        SizeProblem = "";
+    }
+
+    /// <summary>容量を調べられなかった理由を出す</summary>
+    /// <param name="message">理由</param>
+    /// <remarks>前に調べた容量は残す</remarks>
+    public void ShowSizeProblem(string message) => SizeProblem = message;
+
     /// <summary>前の行の表示を引き継ぐ</summary>
     /// <param name="old">同じフォルダの前の行</param>
     public void CopyFrom(GitRow old)
@@ -236,11 +283,13 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
         CopyStatusFrom(old);
         (ChangedText, ChangedOpacity, CountProblem) = (old.ChangedText, old.ChangedOpacity, old.CountProblem);
         (IsWaitingCount, IsCounting) = (old.IsWaitingCount, old.IsCounting);
+        (SizeText, SizeProblem) = (old.SizeText, old.SizeProblem);
+        (IsWaitingSize, IsSizing) = (old.IsWaitingSize, old.IsSizing);
     }
 
-    /// <summary>前の行の未コミット以外の表示を引き継ぐ</summary>
+    /// <summary>前の行の未コミットと容量以外の表示を引き継ぐ</summary>
     /// <param name="old">同じフォルダの前の行</param>
-    /// <remarks>未コミットは数える処理が今の行へ直接書くので写さない</remarks>
+    /// <remarks>未コミットと容量は数える処理が今の行へ直接書くので写さない</remarks>
     public void CopyStatusFrom(GitRow old)
     {
         (BranchText, BranchNote, CommitText) = (old.BranchText, old.BranchNote, old.CommitText);

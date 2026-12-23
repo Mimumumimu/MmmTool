@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MmmSdk.Core.Components.FolderSizes;
 using MmmSdk.Core.Components.Git;
 using MmmSdk.Core.Components.Logging;
+using MmmSdk.Core.Components.Shells;
 using MmmSdk.Core.Components.Storage;
 using MmmSdk.Core.Utilities;
 using MmmSdk.WinUI.Components.Dialogs;
@@ -30,6 +32,10 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <remarks>ファイルを全部調べるので、ほかの読み取りより少なくする。</remarks>
     private const int CountParallelism = 2;
 
+    /// <summary>容量を調べる処理を同時に動かす数</summary>
+    /// <remarks>ファイルを全部たどるので、未コミットを数える数とそろえる。</remarks>
+    private const int SizeParallelism = 2;
+
     /// <summary>リポジトリごとの最後に読んだときの記録の日時</summary>
     /// <remarks>読めなかったリポジトリは入れない</remarks>
     private readonly Dictionary<string, long> _stamps = new(StringComparer.OrdinalIgnoreCase);
@@ -49,7 +55,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <summary>確認に失敗したリポジトリ</summary>
     private readonly HashSet<string> _fetchFailed = new(StringComparer.OrdinalIgnoreCase);
 
-    // 3 つの枠は破棄しない。ページを捨てたあとも、途中の処理が枠を返すため。
+    // 5 つの枠は破棄しない。ページを捨てたあとも、途中の処理が枠を返すため。
     /// <summary>軽い読み取りを同時に動かす数の枠</summary>
     /// <remarks>一覧全体の更新と行の更新と手元だけの読み直しで共有する</remarks>
     private readonly SemaphoreSlim _gate = new(LocalParallelism);
@@ -61,6 +67,20 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <summary>リモートの確認を同時に動かす数の枠</summary>
     /// <remarks>手元の読み取りを待たせないため、枠を分ける。</remarks>
     private readonly SemaphoreSlim _fetchGate = new(FetchParallelism);
+
+    /// <summary>容量を調べる処理を同時に動かす数の枠</summary>
+    private readonly SemaphoreSlim _sizeGate = new(SizeParallelism);
+
+    /// <summary>WSL の中の容量を 1 つのディストリビューションずつ調べる枠</summary>
+    /// <remarks>WSL の起動を待つ間も、ほかの行の容量を待たせないため、枠を分ける。</remarks>
+    private readonly SemaphoreSlim _wslSizeGate = new(1);
+
+    /// <summary>容量を調べる順番待ちか途中のリポジトリ</summary>
+    /// <remarks>同じリポジトリを重ねて調べないため</remarks>
+    private readonly HashSet<string> _sizing = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>リポジトリごとの最後に調べた容量のバイト数</summary>
+    private readonly Dictionary<string, long> _sizes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>未コミットを数えている途中のリポジトリ</summary>
     /// <remarks>同じリポジトリを重ねて数えないため</remarks>
@@ -182,8 +202,8 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     [NotifyPropertyChangedFor(nameof(IsIdle), nameof(IsChecking), nameof(CanEditFolders))]
     public partial bool IsFetching { get; private set; }
 
-    /// <summary>探すか読むか確認するか数えるかのどれかが動いているか</summary>
-    public bool IsChecking => IsFetching || IsSearching || _checkingRows > 0 || _counting.Count > 0;
+    /// <summary>探すか読むか確認するか数えるか容量を調べるかのどれかが動いているか</summary>
+    public bool IsChecking => !IsIdle || _sizing.Count > 0;
 
     /// <summary>監視フォルダと対象外を変えられるか</summary>
     /// <remarks>
@@ -193,7 +213,11 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     public bool CanEditFolders => !IsFetching && _busy.Count == 0;
 
     /// <summary>右上の更新を始められるか</summary>
-    public bool IsIdle => !IsChecking;
+    /// <remarks>
+    /// 容量は時間がかかるので、調べている間も始められる。
+    /// 調べている途中と順番待ちの容量は <see cref="StartSizing"/> が重ねて調べない。
+    /// </remarks>
+    public bool IsIdle => !IsFetching && !IsSearching && _checkingRows == 0 && _counting.Count == 0;
 
     /// <summary>行を出し直した</summary>
     public event EventHandler? RowsShown;
@@ -883,6 +907,10 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
         {
             _statuses.TryAdd(path, status);
         }
+        foreach (var (path, bytes) in list.Sizes)
+        {
+            _sizes.TryAdd(path, bytes);
+        }
         // 探すときと同じ結果になるよう、監視フォルダまでの途中のフォルダも対象外かを見る
         var watchFolders = TrimmedPaths(folders);
         bool IsReachable(string repository)
@@ -1022,6 +1050,7 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
             {
                 Repositories = [.. _cachedRepositories],
                 Statuses = _statuses.Where(p => _cachedRepositories.Contains(p.Key)).ToDictionary(),
+                Sizes = _sizes.Where(p => _cachedRepositories.Contains(p.Key)).ToDictionary(),
             };
             await cache.SaveAsync(list);
         }
@@ -1121,6 +1150,13 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
             {
                 row.IsWaitingLocal = true;
             }
+        }
+
+        // 戻るたびにファイルを全部たどらないよう、手元だけの読み直しでは容量を調べない
+        // git で読めないリポジトリでも容量は出せるので、読み取りの結果を待たない
+        if (fetch)
+        {
+            StartSizing(targets.Select(r => r.FullPath), cancellationToken);
         }
 
         await Task.WhenAll(targets.Select(async row =>
@@ -1273,6 +1309,161 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
         RememberChanged(path, count);
     }
 
+    /// <summary>容量を裏で調べ始める</summary>
+    /// <param name="paths">リポジトリのフォルダのパス</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <remarks>
+    /// WSL の中のフォルダはディストリビューションごとにまとめて WSL の中で調べる
+    /// Windows から読むと遅いため
+    /// </remarks>
+    private void StartSizing(IEnumerable<string> paths, CancellationToken cancellationToken)
+    {
+        var windowsPaths = new List<string>();
+        var wslPaths = new Dictionary<string, List<(string Path, string LinuxPath)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths.Where(_sizing.Add))
+        {
+            if (FindRow(path) is { } row)
+            {
+                row.IsWaitingSize = true;
+            }
+
+            if (!WslPath.TryParseShare(path, out var distribution, out var linuxPath))
+            {
+                windowsPaths.Add(path);
+            }
+            else if (wslPaths.TryGetValue(distribution, out var group))
+            {
+                group.Add((path, linuxPath));
+            }
+            else
+            {
+                wslPaths[distribution] = [(path, linuxPath)];
+            }
+        }
+        NotifyChecking();
+
+        foreach (var path in windowsPaths)
+        {
+            SizeAsync(path, cancellationToken).Forget();
+        }
+        foreach (var (distribution, group) in wslPaths)
+        {
+            SizeWslAsync(distribution, group, cancellationToken).Forget();
+        }
+    }
+
+    /// <summary>枠の順番を待って 1 つのリポジトリの容量を調べる</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>調べ終わりを表すタスク</returns>
+    private async Task SizeAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RunInGateAsync(_sizeGate, async () =>
+            {
+                ShowSizing(path);
+                ShowSize(path, await FolderSizeReader.ReadAsync(path, cancellationToken));
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // ページを捨てたので、続きは要らない
+        }
+        finally
+        {
+            FinishSizing(path);
+        }
+    }
+
+    /// <summary>枠の順番を待って 1 つのディストリビューションの容量をまとめて調べる</summary>
+    /// <param name="distribution">ディストリビューションの名前</param>
+    /// <param name="folders">リポジトリのフォルダのパスと、WSL の中から見たパス。</param>
+    /// <param name="cancellationToken">キャンセルを監視するトークン</param>
+    /// <returns>調べ終わりを表すタスク</returns>
+    private async Task SizeWslAsync(string distribution, List<(string Path, string LinuxPath)> folders, CancellationToken cancellationToken)
+    {
+        var index = 0;
+        try
+        {
+            await RunInGateAsync(_wslSizeGate, async () =>
+            {
+                // 終わった行から順に容量を出し、次の行に輪を移す
+                ShowSizing(folders[index].Path);
+                await foreach (var result in FolderSizeReader.ReadWslAsync(distribution, folders.ConvertAll(f => f.LinuxPath), cancellationToken))
+                {
+                    ShowSize(folders[index].Path, result);
+                    FinishSizing(folders[index].Path);
+                    index++;
+                    if (index < folders.Count)
+                    {
+                        ShowSizing(folders[index].Path);
+                    }
+                }
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // ページを捨てたので、続きは要らない
+        }
+        finally
+        {
+            // 終わった行は、もう次の分が順番を待っていることがあるので触らない
+            foreach (var (path, _) in folders.Skip(index))
+            {
+                FinishSizing(path);
+            }
+        }
+    }
+
+    /// <summary>容量の順番待ちの印を途中の輪に替える</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    private void ShowSizing(string path)
+    {
+        if (FindRow(path) is { } row)
+        {
+            row.IsWaitingSize = false;
+            row.IsSizing = true;
+        }
+    }
+
+    /// <summary>容量を調べ終えた表示にする</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    private void FinishSizing(string path)
+    {
+        _sizing.Remove(path);
+        if (FindRow(path) is { } row)
+        {
+            row.IsWaitingSize = false;
+            row.IsSizing = false;
+        }
+        NotifyChecking();
+    }
+
+    /// <summary>調べた容量を行と控えに出す</summary>
+    /// <param name="path">リポジトリのフォルダのパス</param>
+    /// <param name="result">読み取りの結果</param>
+    private void ShowSize(string path, FolderSizeResult result)
+    {
+        if (result.Bytes is not { } bytes)
+        {
+            FindRow(path)?.ShowSizeProblem(result.IsTimedOut ? "容量を時間内に調べられませんでした" : "容量を調べられませんでした");
+            if (_logged.Add($"size|{path}|{result.Error}"))
+            {
+                log.Write($"容量: {path}", new InvalidOperationException(result.Error));
+            }
+            return;
+        }
+
+        FindRow(path)?.ShowSize(bytes);
+        if (!_sizes.TryGetValue(path, out var saved) || saved != bytes)
+        {
+            _sizes[path] = bytes;
+            _isCacheDirty = true;
+            SaveCacheLaterAsync().Forget();
+        }
+    }
+
     /// <summary>確認中かどうかで変わる表示を知らせる</summary>
     private void NotifyChecking()
     {
@@ -1387,13 +1578,12 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
     /// <returns>確認の完了を表すタスク</returns>
     private async Task FetchRowAsync(GitClient client, GitRow row, bool allowPrompt, CancellationToken cancellationToken)
     {
-        // 利用者が操作していないのに、送っていないコミットがブランチから外れるのを防ぐ
-        if (!allowPrompt && await Task.Run(() => client.FetchMovesLocalBranchesAsync(row.FullPath, cancellationToken), cancellationToken))
+        var fetched = await Task.Run(() => client.FetchAsync(row.FullPath, allowPrompt, cancellationToken), cancellationToken);
+        if (fetched is null)
         {
+            // 手元のブランチが動く設定なので、自動では確認しない
             return;
         }
-
-        var fetched = await Task.Run(() => client.FetchAsync(row.FullPath, allowPrompt, cancellationToken), cancellationToken);
         if (!fetched.Succeeded)
         {
             _fetchFailed.Add(row.FullPath);
@@ -1539,6 +1729,11 @@ public sealed partial class GitViewModel(IGitSettingsRepository repository, IGit
                     {
                         row.ShowChanged(count);
                     }
+                }
+                // git で読めないリポジトリは状態の控えが無いので、容量は別に出す
+                if (old is null && node.IsRepository && _sizes.TryGetValue(node.Path, out var bytes))
+                {
+                    row.ShowSize(bytes);
                 }
                 // 更新の途中の行は、新しい行でも押せなくする
                 row.IsBusy = _busy.Contains(node.Path);

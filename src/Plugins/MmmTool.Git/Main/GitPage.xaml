@@ -230,6 +230,48 @@
             </Grid>
         </DataTemplate>
 
+        <DataTemplate x:Key="SizeCell" x:DataType="local:GitRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Style="{StaticResource CellTextStyle}"
+                    Text="{x:Bind SizeText, Mode=OneWay}" />
+                <ProgressRing
+                    Grid.Column="1"
+                    Width="14"
+                    Height="14"
+                    MinWidth="14"
+                    MinHeight="14"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    IsActive="{x:Bind IsSizing, Mode=OneWay}"
+                    ToolTipService.ToolTip="容量を調べています"
+                    Visibility="{x:Bind SizeRingVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="1"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE823;"
+                    ToolTipService.ToolTip="容量を調べる順番待ち"
+                    Visibility="{x:Bind SizeWaitVisibility, Mode=OneWay}" />
+                <FontIcon
+                    Grid.Column="2"
+                    Margin="0,0,8,0"
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                    Glyph="&#xE7BA;"
+                    ToolTipService.ToolTip="{x:Bind SizeProblem, Mode=OneWay}"
+                    Visibility="{x:Bind SizeProblemVisibility, Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
         <DataTemplate x:Key="CommitCell" x:DataType="local:GitRow">
             <TextBlock
                 Style="{StaticResource CellTextStyle}"

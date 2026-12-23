@@ -9,4 +9,11 @@ public sealed class GitRepositoryList
     /// <summary>リポジトリごとの最後に読んだ状態</summary>
     /// <remarks>キーはリポジトリのフォルダのパス</remarks>
     public Dictionary<string, GitSavedStatus> Statuses { get; set; } = [];
+
+    /// <summary>リポジトリごとの最後に調べた容量のバイト数</summary>
+    /// <remarks>
+    /// キーはリポジトリのフォルダのパス。
+    /// git で読めないリポジトリでも容量は残すので、<see cref="Statuses"/> と分ける。
+    /// </remarks>
+    public Dictionary<string, long> Sizes { get; set; } = [];
 }

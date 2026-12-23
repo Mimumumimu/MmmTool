@@ -50,6 +50,7 @@ public sealed class JsonGitRepositoryCache : IGitRepositoryCache
             {
                 Repositories = result.Value?.Repositories?.Where(p => p is not null && Path.IsPathFullyQualified(p)).ToList() ?? [],
                 Statuses = result.Value?.Statuses?.Where(p => p.Value is not null).ToDictionary() ?? [],
+                Sizes = result.Value?.Sizes ?? [],
             };
         }
         catch (DataFileException)
