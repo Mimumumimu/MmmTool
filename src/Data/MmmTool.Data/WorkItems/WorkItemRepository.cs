@@ -89,6 +89,42 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
     protected string ProjectFilter(string alias, string column, bool exclude)
         => $"{alias}.{column} {(exclude ? "NOT IN" : "IN")} ({Dialect.IdSelect("@projects")})";
 
+    /// <summary>削除されたグループとその中のグループの番号を問い合わせから引くための SQL の部品</summary>
+    /// <param name="Prefix">問い合わせの前に置く SQL</param>
+    /// <param name="Table">番号を引く表の名前</param>
+    /// <param name="Suffix">問い合わせの後ろに置く指定</param>
+    protected readonly record struct HiddenGroupsSql(string Prefix, string Table, string Suffix);
+
+    /// <summary>削除されたグループを引く SQL の部品を作る</summary>
+    /// <param name="anchorFilter">
+    /// 起点の削除されたグループ (別名 <c>g</c>)に足す条件
+    /// 調べる案件を絞るときに渡す
+    /// </param>
+    /// <returns>問い合わせの前後に置く部品</returns>
+    /// <remarks>再帰の共通表をそのまま引く</remarks>
+    protected virtual HiddenGroupsSql HiddenGroups(string anchorFilter = "")
+        => new(HiddenGroupsCte(anchorFilter), "HiddenGroup", "");
+
+    /// <summary>削除されたグループとその中のグループを HiddenGroup として定義する SQL の先頭部分</summary>
+    /// <param name="anchorFilter">起点の削除されたグループ (別名 <c>g</c>)に足す条件</param>
+    /// <returns>問い合わせの先頭に置く <c>WITH</c> の句</returns>
+    /// <remarks>
+    /// グループを削除しても削除の印はそのグループの行だけに付くので、親から子へたどる。
+    /// 件数を区切る問い合わせと集計の問い合わせは読んだあとに外せないので、問い合わせの中で外す。
+    /// 削除された子は起点に入っているのでたどらず、同じ行の重複と、親子が循環したときの無限の繰り返しを防ぐ。
+    /// <c>RECURSIVE</c> は SQL Server に無く、SQLite では省けるので書かない。
+    /// </remarks>
+    protected string HiddenGroupsCte(string anchorFilter = "")
+        => $"WITH HiddenGroup (Id, ProjectId) AS (SELECT g.Id, g.ProjectId FROM {Dialect.Table("WorkGroup")} g WHERE g.IsDeleted = 1{anchorFilter} UNION ALL SELECT c.Id, c.ProjectId FROM {Dialect.Table("WorkGroup")} c INNER JOIN HiddenGroup h ON c.ProjectId = h.ProjectId AND c.ParentGroupId = h.Id WHERE c.IsDeleted = 0) ";
+
+    /// <summary>作業が画面に出るという条件</summary>
+    /// <param name="alias">作業の表の別名</param>
+    /// <param name="hidden">削除されたグループを引く部品</param>
+    /// <returns>条件の SQL</returns>
+    /// <remarks>作業も、案件も、入っているグループとその親も、削除されていない。</remarks>
+    private string VisibleItemCondition(string alias, HiddenGroupsSql hidden)
+        => $"{alias}.IsDeleted = 0 AND {alias}.ProjectId IN (SELECT vp.Id FROM {Dialect.Table("WorkProject")} vp WHERE vp.IsDeleted = 0) AND {alias}.GroupId NOT IN (SELECT Id FROM {hidden.Table})";
+
     /// <inheritdoc />
     public Task<WorkLoadResult> LoadVisibleAsync(IReadOnlyCollection<int> hiddenProjectIds, CancellationToken cancellationToken = default)
         => gateway.ReadAsync(session => ReadContentAsync(session, hiddenProjectIds, exclude: true, withMaster: true, cancellationToken), cancellationToken);
@@ -202,16 +238,19 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             session =>
             {
                 var d = session.Dialect;
+                var hidden = HiddenGroups();
                 return session.QueryAsync(
                     // 担当者で絞らず、状態・完了日・記録の日付・日報メモの日付から引く。予定の枝は外す印が無い作業だけ、実績の枝は実績と予定から外す作業を除く。索引は作成用スクリプトにある。条件ごとに分けて UNION し、それぞれが索引を使えるようにする
                     $"""
-                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND i.AssigneeUserId <> 0 AND i.ReportExclusion = 0 AND i.StatusCodeNo IN ({WorkItemStatuses.ReportSqlList})
+                    {hidden.Prefix}
+                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE {VisibleItemCondition("i", hidden)} AND i.AssigneeUserId <> 0 AND i.ReportExclusion = 0 AND i.StatusCodeNo IN ({WorkItemStatuses.ReportSqlList})
                     UNION
-                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND i.AssigneeUserId <> 0 AND i.ReportExclusion <> @exclAll AND i.StatusCodeNo = @closed AND i.CompletedDate >= @from AND i.CompletedDate <= @to
+                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE {VisibleItemCondition("i", hidden)} AND i.AssigneeUserId <> 0 AND i.ReportExclusion <> @exclAll AND i.StatusCodeNo = @closed AND i.CompletedDate >= @from AND i.CompletedDate <= @to
                     UNION
-                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND i.AssigneeUserId <> 0 AND i.ReportExclusion <> @exclAll AND i.Id IN (SELECT r.WorkItemId FROM {d.Table("WorkRecord")} r WHERE r.IsDeleted = 0 AND r.Date >= @from AND r.Date <= @to)
+                    SELECT i.AssigneeUserId FROM {d.Table("WorkItem")} i WHERE {VisibleItemCondition("i", hidden)} AND i.AssigneeUserId <> 0 AND i.ReportExclusion <> @exclAll AND i.Id IN (SELECT r.WorkItemId FROM {d.Table("WorkRecord")} r WHERE r.IsDeleted = 0 AND r.Date >= @from AND r.Date <= @to)
                     UNION
                     SELECT n.UserId FROM {d.Table("WorkDayNote")} n WHERE n.IsDeleted = 0 AND n.Date = @to AND {d.IsNotBlank("n.Note")}
+                    {hidden.Suffix}
                     """,
                     [("@from", from), ("@to", to), ("@closed", (int)WorkItemStatus.Closed), ("@exclAll", (byte)WorkReportExclusion.PlanAndActual)],
                     reader => reader.GetInt32(0),
@@ -227,13 +266,16 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
                 var d = session.Dialect;
 
                 // 工数が入った日と、作業を完了にした日の、新しいほう。実績と予定から外す作業は数えない
+                var hidden = HiddenGroups($" AND g.ProjectId IN (SELECT m.ProjectId FROM {d.Table("WorkItem")} m WHERE m.IsDeleted = 0 AND m.AssigneeUserId = @me)");
                 var value = await session.ScalarAsync(
                     $"""
+                    {hidden.Prefix}
                     SELECT MAX(d) FROM (
-                        SELECT MAX(r.Date) AS d FROM {d.Table("WorkRecord")} r WHERE r.IsDeleted = 0 AND r.Hours > 0 AND r.Date < @before AND r.WorkItemId IN (SELECT w.Id FROM {d.Table("WorkItem")} w WHERE w.IsDeleted = 0 AND w.AssigneeUserId = @me AND w.ReportExclusion <> @exclAll)
+                        SELECT MAX(r.Date) AS d FROM {d.Table("WorkRecord")} r WHERE r.IsDeleted = 0 AND r.Hours > 0 AND r.Date < @before AND r.WorkItemId IN (SELECT w.Id FROM {d.Table("WorkItem")} w WHERE {VisibleItemCondition("w", hidden)} AND w.AssigneeUserId = @me AND w.ReportExclusion <> @exclAll)
                         UNION ALL
-                        SELECT MAX(w.CompletedDate) FROM {d.Table("WorkItem")} w WHERE w.IsDeleted = 0 AND w.AssigneeUserId = @me AND w.ReportExclusion <> @exclAll AND w.StatusCodeNo = @closed AND w.CompletedDate < @before
+                        SELECT MAX(w.CompletedDate) FROM {d.Table("WorkItem")} w WHERE {VisibleItemCondition("w", hidden)} AND w.AssigneeUserId = @me AND w.ReportExclusion <> @exclAll AND w.StatusCodeNo = @closed AND w.CompletedDate < @before
                     ) AS x
+                    {hidden.Suffix}
                     """,
                     [("@before", before), ("@me", UserId), ("@closed", (int)WorkItemStatus.Closed), ("@exclAll", (byte)WorkReportExclusion.PlanAndActual)],
                     cancellationToken).ConfigureAwait(false);
@@ -247,7 +289,7 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             async session =>
             {
                 var d = session.Dialect;
-                var mine = $"{d.Table("WorkRecord")} r INNER JOIN {d.Table("WorkItem")} w ON w.Id = r.WorkItemId WHERE r.Date = @date AND r.IsDeleted = 0 AND w.IsDeleted = 0 AND w.AssigneeUserId = @me";
+                var mine = $"{d.Table("WorkRecord")} r INNER JOIN {d.Table("WorkItem")} w ON w.Id = r.WorkItemId WHERE r.Date = @date AND r.IsDeleted = 0 AND w.IsDeleted = 0 AND w.AssigneeUserId = @me AND w.ProjectId IN (SELECT p.Id FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0)";
                 var totals = new List<(int GroupId, double Hours)>();
                 var groups = new List<WorkGroup>();
                 await session.QueryBatchAsync(

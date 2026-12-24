@@ -157,7 +157,10 @@ public interface IWorkItemRepository
     /// </param>
     /// <param name="cancellationToken">キャンセルを監視するトークン</param>
     /// <returns>期間内に、実績・予定の作業がある担当者と、報告日に空でない日報メモがある人の番号。</returns>
-    /// <remarks>担当が決まっていない作業 (担当の番号が 0)は数えない</remarks>
+    /// <remarks>
+    /// 担当が決まっていない作業 (担当の番号が 0)は数えない
+    /// 削除された案件・グループの中の作業は除く
+    /// </remarks>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
     Task<IReadOnlyList<int>> GetReportPeopleAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken = default);
 
@@ -168,7 +171,10 @@ public interface IWorkItemRepository
     /// 工数が 0 より大きい記録の日と、完了日のうち、最新の日。
     /// 無ければ null。
     /// </returns>
-    /// <remarks>担当が自分の作業の工数が入った日か、作業を完了にした日の新しいほう。</remarks>
+    /// <remarks>
+    /// 担当が自分の作業の工数が入った日か、作業を完了にした日の新しいほう。
+    /// 削除された案件・グループの中の作業は除く。
+    /// </remarks>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
     Task<DateOnly?> GetLatestRecordedDateAsync(DateOnly before, CancellationToken cancellationToken = default);
 
@@ -185,7 +191,7 @@ public interface IWorkItemRepository
     /// 実績と予定から外す作業 (<see cref="WorkItem.ReportExclusion"/>)も含める。
     /// 働いた時間は報告に出すかとは別のため。
     /// 人で絞るのは作業の担当者 <see cref="WorkItem.AssigneeUserId"/> だけで、記録を付けた人は問わない。
-    /// 論理削除された作業と記録・削除されたグループの中の作業は除く。
+    /// 論理削除された作業と記録・削除された案件やグループの中の作業は除く。
     /// インデックスは <c>(Date, WorkItemId)</c>。
     /// </remarks>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
@@ -241,6 +247,7 @@ public interface IWorkItemRepository
     /// 決めた順があればその順で、その後ろに無い案件を番号の順に並べる。
     /// 選んでいる案件を先頭にまとめるときは、その中も同じ順にする。
     /// 論理削除済みを除く。
+    /// 「完了」と「止めている」の判定は削除されたグループの中の作業を数えない。
     /// </returns>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
     Task<IReadOnlyList<WorkProjectEntry>> SearchProjectsAsync(string query, bool activeOnly, bool selectedOnly, IReadOnlyCollection<int> hiddenProjectIds, bool selectedFirst, IReadOnlyList<int> projectOrder, int offset, int count, CancellationToken cancellationToken = default);

@@ -90,16 +90,20 @@ public sealed class SqliteWorkItemRepository(SqliteDatabase database, TimeProvid
         => Gateway.ReadAsync(
             session =>
             {
+                // 画面に出る作業だけで判定する (削除された作業と、削除されたグループの中の作業を除く)
+                const string visible = "w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.GroupId NOT IN (SELECT Id FROM HiddenGroup)";
+
                 // 完了済み: 作業が 1 件以上あり、未完了の作業 (状態が完了でない、または完了日が無い)が 1 件も無い
-                const string finished = "(EXISTS (SELECT 1 FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0) AND NOT EXISTS (SELECT 1 FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND (w.CompletedDate = @none OR w.StatusCodeNo <> @closed)))";
+                const string finished = $"(EXISTS (SELECT 1 FROM WorkItem w WHERE {visible}) AND NOT EXISTS (SELECT 1 FROM WorkItem w WHERE {visible} AND (w.CompletedDate = @none OR w.StatusCodeNo <> @closed)))";
 
                 // 止めている: 完了でない作業が 1 件以上あり、そのすべてが止めている状態で、規則は WorkItemStatuses.ContainerStatus と同じ
-                var stopped = $"(EXISTS (SELECT 1 FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.StatusCodeNo IN ({WorkItemStatuses.StoppedSqlList})) AND NOT EXISTS (SELECT 1 FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.StatusCodeNo <> @closed AND w.StatusCodeNo NOT IN ({WorkItemStatuses.StoppedSqlList})))";
+                var stopped = $"(EXISTS (SELECT 1 FROM WorkItem w WHERE {visible} AND w.StatusCodeNo IN ({WorkItemStatuses.StoppedSqlList})) AND NOT EXISTS (SELECT 1 FROM WorkItem w WHERE {visible} AND w.StatusCodeNo <> @closed AND w.StatusCodeNo NOT IN ({WorkItemStatuses.StoppedSqlList})))";
                 var sql = $"""
+                    {HiddenGroupsCte()}
                     SELECT p.Id, p.Name,
                            {ProjectFilter("p", "Id", exclude: true)},
                            {finished},
-                           CASE WHEN {finished} THEN (SELECT MAX(w.CompletedDate) FROM WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0) ELSE @none END,
+                           CASE WHEN {finished} THEN (SELECT MAX(w.CompletedDate) FROM WorkItem w WHERE {visible}) ELSE @none END,
                            {stopped}
                     FROM WorkProject p
                     LEFT JOIN (SELECT o.value AS Id, o.key AS Pos FROM json_each(@order) AS o) AS ord ON ord.Id = p.Id

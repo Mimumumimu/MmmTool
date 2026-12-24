@@ -81,6 +81,24 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
         => "UPDATE dbo.WorkProject SET UpdatedAt = SYSDATETIMEOFFSET(), UpdatedByUserId = @user WHERE Id IN (SELECT ProjectId FROM OPENJSON(@projects) WITH (ProjectId int '$'))";
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 再帰の共通表は参照のたびに計算し直されるので、表変数に 1 回だけ入れて引く。
+    /// SQL Server はたどる段数の既定の上限が 100 なので、上限を外す。
+    /// 読んでいる間の更新で同じ行を 2 回読んでも失敗しないように、重複する番号は捨てる。
+    /// 表変数の件数は大きく変わるので、実行の形を毎回作り直す。
+    /// </remarks>
+    protected override HiddenGroupsSql HiddenGroups(string anchorFilter = "")
+        => new(
+            $"""
+            SET NOCOUNT ON;
+            DECLARE @hidden TABLE (Id int NOT NULL PRIMARY KEY WITH (IGNORE_DUP_KEY = ON));
+            {HiddenGroupsCte(anchorFilter)}
+            INSERT INTO @hidden (Id) SELECT Id FROM HiddenGroup OPTION (MAXRECURSION 0);
+            """,
+            "@hidden",
+            "OPTION (RECOMPILE)");
+
+    /// <inheritdoc />
     protected override string DeleteSql =>
         """
         UPDATE dbo.WorkGroup SET IsDeleted = 1, UpdatedAt = SYSDATETIMEOFFSET(), UpdatedByUserId = @user
@@ -111,18 +129,22 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
             session =>
             {
                 // 止めている: 完了でない作業が 1 件以上あり、そのすべてが止めている状態で、規則は WorkItemStatuses.ContainerStatus と同じ。完了済み: 作業が 1 件以上あり、未完了の作業 (状態が完了でない、または完了日が無い)が 1 件も無い。選んでいるか: 選んだ案件の番号 (JSON)に含まれるか
+                // 画面に出る作業だけで判定する (削除された作業と、削除されたグループの中の作業を除く)
+                var hidden = HiddenGroups();
+                var visible = $"w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.GroupId NOT IN (SELECT Id FROM {hidden.Table})";
                 var sql = $"""
+                    {hidden.Prefix}
                     SELECT p.Id, p.Name,
                            CASE WHEN {ProjectFilter("p", "Id", exclude: true)} THEN 1 ELSE 0 END,
                            f.IsFinished,
-                           CASE WHEN f.IsFinished = 1 THEN (SELECT MAX(w.CompletedDate) FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0) ELSE @none END,
-                           CASE WHEN EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.StatusCodeNo IN ({WorkItemStatuses.StoppedSqlList}))
-                                 AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND w.StatusCodeNo <> @closed AND w.StatusCodeNo NOT IN ({WorkItemStatuses.StoppedSqlList}))
+                           CASE WHEN f.IsFinished = 1 THEN (SELECT MAX(w.CompletedDate) FROM dbo.WorkItem w WHERE {visible}) ELSE @none END,
+                           CASE WHEN EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE {visible} AND w.StatusCodeNo IN ({WorkItemStatuses.StoppedSqlList}))
+                                 AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE {visible} AND w.StatusCodeNo <> @closed AND w.StatusCodeNo NOT IN ({WorkItemStatuses.StoppedSqlList}))
                                 THEN 1 ELSE 0 END
                     FROM dbo.WorkProject p
                     LEFT JOIN (SELECT CAST(o.[value] AS int) AS Id, CAST(o.[key] AS int) AS Pos FROM OPENJSON(@order) AS o) AS ord ON ord.Id = p.Id
-                    CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0)
-                                              AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE w.ProjectId = p.Id AND w.IsDeleted = 0 AND (w.CompletedDate = @none OR w.StatusCodeNo <> @closed))
+                    CROSS APPLY (SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE {visible})
+                                              AND NOT EXISTS (SELECT 1 FROM dbo.WorkItem w WHERE {visible} AND (w.CompletedDate = @none OR w.StatusCodeNo <> @closed))
                                          THEN 1 ELSE 0 END AS IsFinished) f
                     WHERE p.IsDeleted = 0
                       AND (@query = N'' OR p.Name LIKE N'%' + @query + N'%' ESCAPE N'\')
@@ -130,6 +152,7 @@ public sealed class SqlServerWorkItemRepository(SqlServerDatabase database, Curr
                       AND (@selectedOnly = 0 OR {ProjectFilter("p", "Id", exclude: true)})
                     ORDER BY CASE WHEN @selectedFirst = 1 AND {ProjectFilter("p", "Id", exclude: true)} THEN 0 ELSE 1 END, CASE WHEN ord.Id IS NULL THEN 1 ELSE 0 END, ord.Pos, p.Id
                     OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
+                    {hidden.Suffix}
                     """;
                 return session.QueryAsync(
                     sql,
