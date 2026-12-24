@@ -257,7 +257,7 @@ public sealed class MessageStore(MessagesClient client, BrowserClient browser) :
     /// 閉じると、使い終わったことを伝える控え。
     /// 使っている画面がなくなると、つなぎをやめる。
     /// </returns>
-    /// <remarks>会話を開いている間だけ使う</remarks>
+    /// <remarks>人の一覧か会話を開いている間だけ使う</remarks>
     public async Task<IAsyncDisposable> AcquireLiveAsync()
     {
         if (Interlocked.Increment(ref _liveCount) == 1)

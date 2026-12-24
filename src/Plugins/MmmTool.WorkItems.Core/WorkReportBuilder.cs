@@ -64,7 +64,7 @@ public static class WorkReportBuilder
         var order = projectOrder ?? WorkProjectOrder.Default;
         var codes = new CodeBook(data.Content.Codes);
         var projects = data.Content.Projects.Where(p => !p.IsDeleted).ToDictionary(p => p.Id);
-        var groups = ValidGroups(data.Content.Groups, projects);
+        var groups = WorkGroupPruner.Reachable(data.Content.Groups, projects.ContainsKey);
         var items = data.Content.Items
             .Where(i => !i.IsDeleted && projects.ContainsKey(i.ProjectId) && (i.GroupId == 0 || groups.ContainsKey(i.GroupId)))
             .ToDictionary(i => i.Id);
@@ -125,28 +125,6 @@ public static class WorkReportBuilder
             }
         }
         return builder.ToString().TrimEnd('\r', '\n');
-    }
-
-    /// <summary>案件・親のグループをたどれるグループだけを返す</summary>
-    /// <param name="source">読んだグループ</param>
-    /// <param name="projects">削除されていない案件</param>
-    /// <returns>グループの番号をキーにした、残したグループ (論理削除済みは含まない)。</returns>
-    /// <remarks>削除された案件・グループの中のグループを外す</remarks>
-    private static Dictionary<int, WorkGroup> ValidGroups(IEnumerable<WorkGroup> source, Dictionary<int, WorkProject> projects)
-    {
-        var valid = source.Where(g => !g.IsDeleted).ToDictionary(g => g.Id);
-        bool pruned;
-        do
-        {
-            pruned = false;
-            foreach (var group in valid.Values.Where(g => !projects.ContainsKey(g.ProjectId) || (g.ParentGroupId != 0 && !valid.ContainsKey(g.ParentGroupId))).ToList())
-            {
-                valid.Remove(group.Id);
-                pruned = true;
-            }
-        }
-        while (pruned);
-        return valid;
     }
 
     /// <summary>備考を空でない行に分ける</summary>

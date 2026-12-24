@@ -155,36 +155,43 @@ function Read-Selection([object[]]$Items, [scriptblock]$Format, [string]$Prompt,
 
 # 時間のかかる処理 ($Action)を別のスレッドで動かし、終わるまで、スピナーと $Message を 1 行に出し続ける。
 # $Action は独立して動くので、このスクリプトの関数や変数は見えない。値は $ArgumentList で渡し、$args で受け取る。
-# 戻り値は $Action の出力。出力がリダイレクトされているときは、文言を 1 行だけ出して、そのまま動かす。
-function Invoke-WithSpinner([string]$Message, [scriptblock]$Action, [object[]]$ArgumentList = @()) {
-    if ([Console]::IsOutputRedirected) {
-        Write-Host $Message
-        return (& $Action @ArgumentList)
-    }
+# 戻り値は $Action の出力。出力がリダイレクトされているときは、スピナーを出さず、文言を 1 行だけ出す。
+# $TimeoutSeconds が 0 より大きいときは、その秒数で終わらなければ $Action を止めて (動かしている外部コマンドも終わる)、TimeoutException を投げる。
+function Invoke-WithSpinner([string]$Message, [scriptblock]$Action, [object[]]$ArgumentList = @(), [int]$TimeoutSeconds = 0) {
+    $showSpinner = -not [Console]::IsOutputRedirected
+    if (-not $showSpinner) { Write-Host $Message }
 
     $esc = [char]27
     $frames = '⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'
     $ps = [powershell]::Create()
-    $oldVisible = [Console]::CursorVisible
+    if ($showSpinner) { $oldVisible = [Console]::CursorVisible }
     try {
         [void]$ps.AddScript($Action.ToString())
         foreach ($a in $ArgumentList) { [void]$ps.AddArgument($a) }
+        $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
         $async = $ps.BeginInvoke()
-        [Console]::CursorVisible = $false
+        if ($showSpinner) { [Console]::CursorVisible = $false }
         $i = 0
         while (-not $async.IsCompleted) {
-            $text = Limit-CellWidth "$($frames[$i % $frames.Count]) $Message" ([Console]::WindowWidth - 1)
-            Write-Host -NoNewline "`r$text$esc[K" -ForegroundColor Cyan
-            $i++
+            if ($TimeoutSeconds -gt 0 -and $elapsed.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
+                throw (New-Object System.TimeoutException "$TimeoutSeconds 秒以内に終わりませんでした。")
+            }
+            if ($showSpinner) {
+                $text = Limit-CellWidth "$($frames[$i % $frames.Count]) $Message" ([Console]::WindowWidth - 1)
+                Write-Host -NoNewline "`r$text$esc[K" -ForegroundColor Cyan
+                $i++
+            }
             Start-Sleep -Milliseconds 100
         }
         return $ps.EndInvoke($async)
     }
     finally {
-        # スピナーの行を消して、次の出力がその行から始まるようにする。Ctrl+C で抜けるときは、処理も止める
+        # スピナーの行を消して、次の出力がその行から始まるようにする。Ctrl+C か時間切れで抜けるときは、処理も止める
         if (-not $async -or -not $async.IsCompleted) { $ps.Stop() }
-        Write-Host -NoNewline "`r$esc[K"
-        [Console]::CursorVisible = $oldVisible
+        if ($showSpinner) {
+            Write-Host -NoNewline "`r$esc[K"
+            [Console]::CursorVisible = $oldVisible
+        }
         $ps.Dispose()
     }
 }

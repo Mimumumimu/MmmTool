@@ -13,6 +13,9 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <summary>追跡先がサーバーで削除されたブランチに添える文字</summary>
     public const string RemoteDeletedText = "サーバーで削除済み (gone)";
 
+    /// <summary>リモートを確認している間に更新ありの欄に出す文字</summary>
+    public const string FetchingText = "確認中";
+
     /// <summary>数が 0 の欄の濃さ</summary>
     private const double MutedOpacity = 0.45;
 
@@ -179,13 +182,13 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     /// <summary>説明の印の表示</summary>
     public Visibility NoteVisibility => BranchNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>残っているブランチの名前の表示</summary>
+    /// <summary>他のブランチの名前の表示</summary>
     /// <remarks>無いときは空文字</remarks>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OthersVisibility))]
     public partial string OthersText { get; private set; } = "";
 
-    /// <summary>残っているブランチの説明を開くボタンの表示</summary>
+    /// <summary>他のブランチの説明を開くボタンの表示</summary>
     public Visibility OthersVisibility => OthersText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>未コミットの表示</summary>
@@ -222,7 +225,7 @@ public sealed partial class GitRow : ObservableObject, ITreeGridRow
     public partial double BehindOpacity { get; private set; } = 1;
 
     /// <summary>更新ありの欄に出す文字</summary>
-    public string BehindDisplay => IsFetchingRemote ? "確認中" : BehindText;
+    public string BehindDisplay => IsFetchingRemote ? FetchingText : BehindText;
 
     /// <summary>更新ありの欄に出す文字の濃さ</summary>
     public double BehindDisplayOpacity => IsFetchingRemote ? 1 : BehindOpacity;

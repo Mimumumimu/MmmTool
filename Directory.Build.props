@@ -16,7 +16,7 @@
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <!--
-      XML ファイルは、検査のために obj には作るが、ビルドの出力にもコピーしない。実行には使わないためで、理由は docs/build-and-distribution.md の「決定の理由」にある。
+      XML ファイルは、検査のために obj には作るが、ビルドの出力にもコピーしない。実行には使わないためで、理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」にある。
       参照先 (SDK)の XML ファイルもコピーしない (参照先の付随ファイルの既定 .pdb;.xml;.pri;.dll.config;.exe.config から .xml を外す)
     -->
     <CopyDocumentationFileToOutputDirectory>false</CopyDocumentationFileToOutputDirectory>
@@ -46,7 +46,7 @@
     <DisabledXamlOptionalChanges>,</DisabledXamlOptionalChanges>
   </PropertyGroup>
   <!--
-    Release では .pdb (デバッグ情報)を作らず、参照先 (SDK)の .pdb も出力へコピーしない。ユーザーの決定で、Debug では作る。理由は docs/build-and-distribution.md の「決定の理由」
+    Release では .pdb (デバッグ情報)を作らず、参照先 (SDK)の .pdb も出力へコピーしない。ユーザーの決定で、Debug では作る。理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」
   -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>

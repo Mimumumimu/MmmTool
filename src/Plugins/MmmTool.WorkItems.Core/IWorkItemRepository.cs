@@ -185,7 +185,7 @@ public interface IWorkItemRepository
     /// 実績と予定から外す作業 (<see cref="WorkItem.ReportExclusion"/>)も含める。
     /// 働いた時間は報告に出すかとは別のため。
     /// 人で絞るのは作業の担当者 <see cref="WorkItem.AssigneeUserId"/> だけで、記録を付けた人は問わない。
-    /// 論理削除された作業と記録は除く。
+    /// 論理削除された作業と記録・削除されたグループの中の作業は除く。
     /// インデックスは <c>(Date, WorkItemId)</c>。
     /// </remarks>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
@@ -379,7 +379,7 @@ public interface IWorkItemRepository
     /// <remarks>
     /// 表示しない案件の作業も含む
     /// 画面に読み込んだ作業には頼らない
-    /// 削除された案件の作業は除く
+    /// 削除された案件・グループの中の作業は除く
     /// </remarks>
     /// <exception cref="DataFileException">読み込みに失敗した</exception>
     Task<IReadOnlyList<WorkItem>> LoadAutoEntryItemsAsync(CancellationToken cancellationToken = default);

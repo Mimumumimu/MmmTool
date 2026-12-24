@@ -53,9 +53,25 @@ public sealed partial class GitPage : Page, IReleasablePage
     /// <remarks>固定の列なので、広げすぎるとほかの列が見えなくなる。</remarks>
     private const double NameMaxWidth = 480;
 
-    /// <summary>ブランチの列の幅</summary>
+    /// <summary>ブランチの列の自動の幅の上限</summary>
     /// <remarks>短いブランチ名と「サーバーで削除済み (gone)」が並んで収まる幅</remarks>
-    private const double BranchWidth = 310;
+    private const double BranchMaxWidth = 310;
+
+    /// <summary>セルの右に出る印 1 つの幅</summary>
+    /// <remarks>途中の輪・順番待ち・説明・警告の印と右の余白の分</remarks>
+    private const double MarkWidth = 22;
+
+    /// <summary>リンクの形のボタンの左右の枠の幅</summary>
+    private const double LinkBorderWidth = 2;
+
+    /// <summary>行の更新ボタンと右の余白の幅</summary>
+    private const double UpdateButtonWidth = 32;
+
+    /// <summary>2 行の見出しが収まる高さ</summary>
+    private const double TwoLineHeaderHeight = 48;
+
+    /// <summary>列の幅を中身に合わせる係</summary>
+    private readonly GitColumnFitter _fitter;
 
     /// <summary>リポジトリの列</summary>
     private readonly TreeGridColumn _nameColumn;
@@ -63,9 +79,6 @@ public sealed partial class GitPage : Page, IReleasablePage
     /// <summary>利用者がリポジトリの列の幅を変えたか</summary>
     /// <remarks>変えたあとは自動で直さない</remarks>
     private bool _isNameResized;
-
-    /// <summary>名前の幅の測定に使う部品</summary>
-    private readonly TextBlock _measurer = new();
 
     /// <summary>リポジトリの列を広げても残すほかの列の幅</summary>
     private const double OtherColumnsMinWidth = 120;
@@ -92,21 +105,18 @@ public sealed partial class GitPage : Page, IReleasablePage
         _nameColumn = Column("Name", "リポジトリ", NameMinWidth, "NameCell", frozen: true, tree: true);
         _nameColumn.IsResizable = true;
         TreeGrid.Columns.Add(_nameColumn);
-        TreeGrid.Columns.Add(Column("Size", "容量", 120, "SizeCell"));
-        var branchColumn = Column("Branch", "今のブランチ (branch)", BranchWidth, "BranchCell");
-        branchColumn.IsResizable = true;
-        TreeGrid.Columns.Add(branchColumn);
+        _fitter = new GitColumnFitter(TreeGrid);
+        TreeGrid.HeaderHeight = TwoLineHeaderHeight;
+        AddFittedColumn("Size", "容量", null, "SizeCell", SizeCellWidth);
+        AddFittedColumn("Branch", "ブランチ", "branch", "BranchCell", BranchCellWidth, BranchMaxWidth).IsResizable = true;
         TreeGrid.ColumnResized += OnColumnResized;
         TreeGrid.ColumnWidthResetRequested += OnColumnWidthResetRequested;
         TreeGrid.SizeChanged += (_, _) => FitNameColumn();
-        // 表のセルの文字と同じ字形で測る
-        _measurer.FontFamily = (FontFamily)Application.Current.Resources["ContentControlThemeFontFamily"];
-        _measurer.FontSize = (double)Application.Current.Resources["ControlContentThemeFontSize"];
-        TreeGrid.Columns.Add(Column("Others", "残っているブランチ (branch)", BranchWidth, "OthersCell"));
-        TreeGrid.Columns.Add(Column("Changed", "未コミット (commit)", 140, "ChangedCell"));
-        TreeGrid.Columns.Add(Column("Ahead", "未送信 (push)", 120, "AheadCell"));
-        TreeGrid.Columns.Add(Column("Behind", "更新あり (fetch)", 130, "BehindCell"));
-        TreeGrid.Columns.Add(Column("Checked", "最終確認 (fetch)", 150, "CheckedCell"));
+        AddFittedColumn("Others", "他ブランチ", "branch", "OthersCell", row => _fitter.TextWidth(row.OthersText) + LinkBorderWidth, BranchMaxWidth).IsResizable = true;
+        AddFittedColumn("Changed", "未コミット", "commit", "ChangedCell", ChangedCellWidth);
+        AddFittedColumn("Ahead", "未送信", "push", "AheadCell", row => _fitter.TextWidth(row.AheadText));
+        AddFittedColumn("Behind", "更新あり", "fetch", "BehindCell", BehindCellWidth);
+        AddFittedColumn("Checked", "最終確認", "fetch", "CheckedCell", row => _fitter.TextWidth(row.CheckedText) + UpdateButtonWidth);
         TreeGrid.Columns.Add(Column("Commit", "最後のコミット", 360, "CommitCell"));
         TreeGrid.RefreshColumns();
         TreeGrid.ItemsSource = ViewModel.Rows;
@@ -125,7 +135,77 @@ public sealed partial class GitPage : Page, IReleasablePage
     /// 外す・戻す・機能をオフにするときに、捨てるページが一覧の行に掴まれ続けないようにする。
     /// 一覧の行は ViewModel が持ち、ViewModel はページを捨てたあとも残るため。
     /// </remarks>
-    public void Release() => TreeGrid.ItemsSource = null;
+    public void Release()
+    {
+        _fitter.Stop();
+        TreeGrid.ItemsSource = null;
+    }
+
+    /// <summary>容量の欄に要る幅を返す</summary>
+    /// <param name="row">行</param>
+    /// <returns>要る幅</returns>
+    /// <remarks>輪が出入りするたびに列が動かないように、輪の場所は常に取る。</remarks>
+    private double SizeCellWidth(GitRow row)
+        => _fitter.TextWidth(row.SizeText) + MarkWidth + (row.SizeProblem.Length > 0 ? MarkWidth : 0);
+
+    /// <summary>今のブランチの欄に要る幅を返す</summary>
+    /// <param name="row">行</param>
+    /// <returns>要る幅</returns>
+    /// <remarks>輪が出入りするたびに列が動かないように、輪の場所は常に取る。</remarks>
+    private double BranchCellWidth(GitRow row)
+        => _fitter.TextWidth(row.BranchDisplay) + MarkWidth
+            // 名前のすぐ右に並ぶので、左の余白 8 が無い
+            + (row.IsBranchRemoteDeleted ? _fitter.TextWidth(GitRow.RemoteDeletedText) - 8 : 0)
+            + (row.BranchNote.Length > 0 ? MarkWidth : 0);
+
+    /// <summary>未コミットの欄に要る幅を返す</summary>
+    /// <param name="row">行</param>
+    /// <returns>要る幅</returns>
+    /// <remarks>輪が出入りするたびに列が動かないように、輪の場所は常に取る。</remarks>
+    private double ChangedCellWidth(GitRow row)
+        => _fitter.TextWidth(row.ChangedText) + LinkBorderWidth + MarkWidth + (row.CountProblem.Length > 0 ? MarkWidth : 0);
+
+    /// <summary>更新ありの欄に要る幅を返す</summary>
+    /// <param name="row">行</param>
+    /// <returns>要る幅</returns>
+    /// <remarks>確認が始まるたびに列が動かないように、確認中の文字と輪の場所は常に取る。</remarks>
+    private double BehindCellWidth(GitRow row)
+        => Math.Max(_fitter.TextWidth(row.BehindText), _fitter.TextWidth(GitRow.FetchingText)) + MarkWidth;
+
+    /// <summary>幅を中身に合わせる列を表に足す</summary>
+    /// <param name="key">列のキー</param>
+    /// <param name="header">見出し</param>
+    /// <param name="term">
+    /// 見出しの下に添える git の用語
+    /// 添えないなら null
+    /// </param>
+    /// <param name="templateKey">セルの見た目のリソースのキー</param>
+    /// <param name="measure">行の中身に要る幅を返す関数</param>
+    /// <param name="maxWidth">自動の幅の上限</param>
+    /// <returns>足した列</returns>
+    private TreeGridColumn AddFittedColumn(string key, string header, string? term, string templateKey, Func<GitRow, double> measure, double maxWidth = double.PositiveInfinity)
+    {
+        var column = Column(key, header, 0, templateKey);
+        if (term is not null)
+        {
+            column.HeaderFactory = () => TwoLineHeader(header, term);
+        }
+        _fitter.Add(column, maxWidth, measure);
+        TreeGrid.Columns.Add(column);
+        return column;
+    }
+
+    /// <summary>名前の下に git の用語を添えた見出しを作る</summary>
+    /// <param name="name">名前</param>
+    /// <param name="term">git の用語</param>
+    /// <returns>見出し</returns>
+    private StackPanel TwoLineHeader(string name, string term)
+    {
+        var header = new StackPanel { Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        header.Children.Add(new TextBlock { Text = name, Style = (Style)Resources["HeaderNameStyle"] });
+        header.Children.Add(new TextBlock { Text = term, Style = (Style)Resources["HeaderTermStyle"] });
+        return header;
+    }
 
     /// <summary>列の定義を作る</summary>
     /// <param name="key">列のキー</param>
@@ -171,13 +251,18 @@ public sealed partial class GitPage : Page, IReleasablePage
         ViewModel.RowsShown += OnRowsShown;
         // 起動時の読み取りで、行がもうあることがある
         FitNameColumn();
+        _fitter.Watch(ViewModel.AllRows);
         ViewModel.OpenAsync().Forget();
     }
 
-    /// <summary>行を出し直したらリポジトリの列の幅を合わせる</summary>
+    /// <summary>行を出し直したら列の幅を合わせる</summary>
     /// <param name="sender">ViewModel</param>
     /// <param name="e">イベントの内容</param>
-    private void OnRowsShown(object? sender, EventArgs e) => FitNameColumn();
+    private void OnRowsShown(object? sender, EventArgs e)
+    {
+        FitNameColumn();
+        _fitter.Watch(ViewModel.AllRows);
+    }
 
     /// <summary>リポジトリの列の幅をいちばん長い名前に合わせる</summary>
     /// <remarks>
@@ -214,10 +299,8 @@ public sealed partial class GitPage : Page, IReleasablePage
         _namesWidth = NameMinWidth;
         foreach (var row in rows)
         {
-            _measurer.Text = row.Name;
-            _measurer.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             // 字下げ・開閉ボタン・アイコン・間隔と余白の分を足す
-            _namesWidth = Math.Max(_namesWidth, Math.Ceiling(_measurer.DesiredSize.Width + (row.Level * TreeGrid.IndentWidth) + 72));
+            _namesWidth = Math.Max(_namesWidth, Math.Ceiling(_fitter.BareTextWidth(row.Name) + (row.Level * TreeGrid.IndentWidth) + 72));
         }
         return _namesWidth;
     }
@@ -225,9 +308,19 @@ public sealed partial class GitPage : Page, IReleasablePage
     /// <summary>利用者が変えた幅は自動で直さない</summary>
     /// <param name="sender">表</param>
     /// <param name="e">イベントの内容</param>
-    private void OnColumnResized(object? sender, TreeGridColumnEventArgs e) => _isNameResized |= e.Column == _nameColumn;
+    private void OnColumnResized(object? sender, TreeGridColumnEventArgs e)
+    {
+        if (e.Column == _nameColumn)
+        {
+            _isNameResized = true;
+        }
+        else
+        {
+            _fitter.Keep(e.Column);
+        }
+    }
 
-    /// <summary>境目のダブルクリックで元の幅に戻す</summary>
+    /// <summary>境目のダブルクリックで自動の幅に戻す</summary>
     /// <param name="sender">表</param>
     /// <param name="e">イベントの内容</param>
     private void OnColumnWidthResetRequested(object? sender, TreeGridColumnEventArgs e)
@@ -239,8 +332,7 @@ public sealed partial class GitPage : Page, IReleasablePage
         }
         else
         {
-            e.Column.Width = BranchWidth;
-            TreeGrid.RefreshColumnWidths();
+            _fitter.Reset(e.Column);
         }
     }
 
@@ -250,6 +342,7 @@ public sealed partial class GitPage : Page, IReleasablePage
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.RowsShown -= OnRowsShown;
+        _fitter.Stop();
         StopWatching();
     }
 
@@ -450,7 +543,7 @@ public sealed partial class GitPage : Page, IReleasablePage
             var title = branch.Unsent switch
             {
                 null => $"{branch.Name} が残っています",
-                0 when branch.IsRemoteDeleted => $"{branch.Name} の内容はすべてサーバーのほかのブランチにあります",
+                0 when branch.IsRemoteDeleted => $"{branch.Name} の内容はすべてサーバーの他のブランチにあります",
                 0 => $"{branch.Name} の内容はすべてサーバーにあります",
                 var unsent => $"{branch.Name} に、この PC だけにあるコミットが {unsent} 件あります",
             };

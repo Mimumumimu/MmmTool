@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
 
         this.UseCustomTitleBar(AppTitleBar, AppIcon.FilePath);
         this.KeepClickableInTitleBar(TitleBarButtons);
-        // 前回の位置と大きさを復元し、変わったら保存する。無いときや画面外のときは、DPI に合わせた既定の大きさにする。ウィンドウが閉じたら自分で後始末する
-        WindowBoundsKeeper.Attach(this, positions, "MainWindow", DefaultWidth, DefaultHeight);
+        // 前回の位置と大きさを復元し、変わったら保存する。無いときや画面外のときは、DPI に合わせた既定の大きさで、画面の中央に出す。ウィンドウが閉じたら自分で後始末する
+        WindowBoundsKeeper.Attach(this, positions, "MainWindow", DefaultWidth, DefaultHeight, DefaultWindowPlacement.PrimaryCenter);
     }
 }

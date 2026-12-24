@@ -214,7 +214,7 @@ JSON として読めないファイルは、`名前.broken-yyyyMMdd-HHmmss.json`
 - 接続の設定 (サーバー名・データベース名・ユーザー名など)は `Data/AppSettings.json` の `Database.*` に、パスワードは Windows の資格情報マネージャー (`MmmTool.Database`)に保存します。通信は常に暗号化します。
 - 通知先と、機能ごとの「通知を受け取る」のオン・オフは、`Data` フォルダーではなく、SQL Server のユーザーごとの設定に保存します。
 - 起動時にログインが必要です。最初は「新規登録」でログイン名・表示名・パスワードを決めます。ログイン情報は、この PC(Windows アカウントごと)の資格情報マネージャーに覚え、次の起動からは自動でログインします。
-- 表は、`src/Data/MmmTool.Data.SqlServer/Sql/` の `001_CreateTables.sql` を流して作ります。アプリが使うログインには、`dbo` スキーマの読み書き (`SELECT`・`INSERT`・`UPDATE`・`DELETE`)だけを与えます。
+- 表は、`src/Data/MmmTool.Data.SqlServer/Sql/` にある番号つきの SQL ファイルを、`001_CreateTables.sql` から番号の順に全部流して作ります。アプリが使うログインには、`dbo` スキーマの読み書き (`SELECT`・`INSERT`・`UPDATE`・`DELETE`)だけを与えます。
 
 ### そのほかのファイル
 
@@ -224,7 +224,7 @@ JSON として読めないファイルは、`名前.broken-yyyyMMdd-HHmmss.json`
 - WSL の `/tmp/MmmTool/session_日時/`: CLI補助を WSL で使うときに、`%TEMP%` の代わりに使う、貼り付けた画像の置き場所。
 - WSL の `~/.local/share/Trash/`: WSL 版の「会話履歴の削除」で消した履歴の移動先 (Linux のごみ箱)
 - `Cache\MessageCache.db`: メッセージの控え。会話ごとに、新しい順の 200 件までを、ログインした人ごとに分けて持ちます。消しても、次に開いたときに作り直されます。
-- `Cache\GitRepositories.json`: Git管理が前回見つけたリポジトリのパスと、最後に読んだブランチ・残っているブランチの名前・サーバーで削除されたブランチの名前・件数・最後のコミットの日時と件名・容量。起動して最初に一覧を開くときに、読み終わる前に出すための控えです。消しても、次に開いたときに作り直されます。
+- `Cache\GitRepositories.json`: Git管理が前回見つけたリポジトリのパスと、最後に読んだブランチ・他のブランチの名前・サーバーで削除されたブランチの名前・件数・最後のコミットの日時と件名・容量。起動して最初に一覧を開くときに、読み終わる前に出すための控えです。消しても、次に開いたときに作り直されます。
 - `Cache\GitChanges\`: Git管理の、コミットしていないファイルの一覧の控え。リポジトリごとに 1 ファイルで、ファイルのパスと変更の種類だけを持ち、中身は持ちません。消しても、次に開いたときに作り直されます。
 - `Cache\WebView2\`: ターミナルの画面 (WebView2)のキャッシュ。消しても、次に開いたときに作り直されます。他の人が書き込めるとキャッシュを書き換えられるおそれがあるので、`Data` フォルダーと同じく、自分だけが書き込めるフォルダーに置いてください。
 - `Data\Logs\`: エラーのログ。自動では消えません。例外のスタックトレースに、ユーザー名を含むパスが入ることがあるので、ログを他の人に渡すときは、中身を確かめてください。
@@ -296,7 +296,7 @@ git submodule update --init --recursive
 | ソリューション | 内容 |
 | --- | --- |
 | `MmmTool.slnx` | MmmTool 本体 |
-| `MmmBatch.slnx` | サーバー用の別アプリ MmmBatch(リマインダーとメッセージの外部送信) |
+| `MmmBatch.slnx` | サーバー用の別アプリ MmmBatch(リマインダー・メッセージ・ノートの通知の外部送信) |
 | `MmmToolAdmin.slnx` | サーバーモードの管理ツール MmmToolAdmin(ユーザーの一覧と、Web 版の登録用コードの発行と、ユーザーごとの機能の利用) |
 | `MmmToolWeb.slnx` | Web 版 MmmToolWeb(iPhone のホーム画面から使う、サーバーと画面) |
 | `MmmToolAll.slnx` | 上の 4 つをまとめたもの。共通のプロジェクトを直したあとの、ビルドの確認用 |
@@ -383,7 +383,7 @@ git submodule update --remote external/MmmSdk
 | `src/Plugins/MmmTool.<機能>/` | 機能の WinUI 3 ライブラリ。直下に機能の入口 (`<機能>Plugin`)・起動時の準備などのつなぎ、`Main/` に入口の画面、そのほかの画面は 1 画面 1 フォルダー (View・ViewModel・その画面の Windows 依存の処理)にまとめている |
 | `src/App/MmmTool/Features/` | ホストが持つ機能のフォルダー (`Settings/`・`Users/`・`Database/`) |
 | `src/App/MmmTool/Shell/` | 画面の枠。直下に DI への登録とナビゲーションの型、`Main/` にメインウィンドウ・サイドバー (タスクトレイの仕組みは SDK) |
-| `src/App/MmmBatch/` と `src/Plugins/MmmBatch.*` | サーバー用のアプリ MmmBatch で、`MmmBatch.slnx` から開く。リマインダーとメッセージを ntfy・Discord・Web 版通知へ送る。外部へ送る処理は、ここだけにあり、MmmTool には入らない |
+| `src/App/MmmBatch/` と `src/Plugins/MmmBatch.*` | サーバー用のアプリ MmmBatch で、`MmmBatch.slnx` から開く。リマインダー・メッセージ・ノートの通知を ntfy・Discord・Web 版通知へ送る。外部へ送る処理は、ここだけにあり、MmmTool には入らない |
 | `src/App/MmmToolAdmin/` と `src/Plugins/MmmToolAdmin.*` | サーバーモードの管理ツール MmmToolAdmin で、ソリューションは `MmmToolAdmin.slnx`。ユーザーの一覧と、Web 版の登録用コードの発行と、ユーザーごとの機能の利用 |
 | `src/App/MmmToolWeb/` と `src/Plugins/MmmToolWeb.*` | Web 版 MmmToolWeb で、ソリューションは `MmmToolWeb.slnx`。サーバー (`Server`)と、ブラウザで動く画面 (Blazor WebAssembly の `Client`)から成り、ノートとメッセージとリマインダーを使える。ログインはパスキー (`src/Auth/`) |
 | `src/Data/` | DB のコード。`MmmTool.Data*`(保存先・接続の入力欄)・`MmmBatch.Data.SqlServer`・`MmmToolAdmin.Data.SqlServer`・`MmmToolWeb.Data.SqlServer` |

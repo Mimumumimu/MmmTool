@@ -247,28 +247,63 @@ public abstract class WorkItemRepository(DbGateway gateway) : IWorkItemRepositor
             async session =>
             {
                 var d = session.Dialect;
-                var value = await session.ScalarAsync(
-                    $"SELECT SUM(r.Hours) FROM {d.Table("WorkRecord")} r WHERE r.Date = @date AND r.IsDeleted = 0 AND r.WorkItemId IN (SELECT w.Id FROM {d.Table("WorkItem")} w WHERE w.IsDeleted = 0 AND w.AssigneeUserId = @me)",
+                var mine = $"{d.Table("WorkRecord")} r INNER JOIN {d.Table("WorkItem")} w ON w.Id = r.WorkItemId WHERE r.Date = @date AND r.IsDeleted = 0 AND w.IsDeleted = 0 AND w.AssigneeUserId = @me";
+                var totals = new List<(int GroupId, double Hours)>();
+                var groups = new List<WorkGroup>();
+                await session.QueryBatchAsync(
+                    [
+                        ($"SELECT w.GroupId, SUM(r.Hours) FROM {mine} GROUP BY w.GroupId", r => totals.Add((r.GetInt32(0), Convert.ToDouble(r.GetValue(1), System.Globalization.CultureInfo.InvariantCulture)))),
+                        (GroupParentsSql($"SELECT w.ProjectId FROM {mine} AND w.GroupId <> 0"), r => groups.Add(ReadGroupParent(r))),
+                    ],
                     [("@date", date), ("@me", UserId)],
                     cancellationToken).ConfigureAwait(false);
-                return value is null or DBNull ? 0 : WorkActualTotal.Calculate([Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture)]);
+
+                // 削除されたグループの中の作業は、画面に出ないので数えない
+                var visible = WorkGroupPruner.Reachable(groups, _ => true);
+                return WorkActualTotal.Calculate(totals.Where(t => t.GroupId == 0 || visible.ContainsKey(t.GroupId)).Select(t => t.Hours));
             },
             cancellationToken);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<WorkItem>> LoadAutoEntryItemsAsync(CancellationToken cancellationToken = default)
-        => gateway.ReadAsync(
-            session =>
+        => gateway.ReadAsync<IReadOnlyList<WorkItem>>(
+            async session =>
             {
                 var d = session.Dialect;
-                return session.QueryAsync(
-                    // 担当が自分で、完了も保留もしていなくて、自動入力の時間がある作業。表示しない案件も含む。索引は IX_WorkItem_AssigneeUserId_AutoHours
-                    $"SELECT {Header("i")}, {ItemColumns("i")} FROM {d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND i.AssigneeUserId = @me AND i.AutoHours > 0 AND i.StatusCodeNo NOT IN ({WorkItemStatuses.AutoEntryStoppedSqlList}) AND i.ProjectId IN (SELECT p.Id FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0)",
+
+                // 担当が自分で、完了も保留もしていなくて、自動入力の時間がある作業。表示しない案件も含む。索引は IX_WorkItem_AssigneeUserId_AutoHours
+                var due = $"{d.Table("WorkItem")} i WHERE i.IsDeleted = 0 AND i.AssigneeUserId = @me AND i.AutoHours > 0 AND i.StatusCodeNo NOT IN ({WorkItemStatuses.AutoEntryStoppedSqlList})";
+                var items = new List<WorkItem>();
+                var groups = new List<WorkGroup>();
+                await session.QueryBatchAsync(
+                    [
+                        ($"SELECT {Header("i")}, {ItemColumns("i")} FROM {due} AND i.ProjectId IN (SELECT p.Id FROM {d.Table("WorkProject")} p WHERE p.IsDeleted = 0)", r => items.Add(ReadItem(r).ToWorkItem())),
+                        (GroupParentsSql($"SELECT i.ProjectId FROM {due} AND i.GroupId <> 0"), r => groups.Add(ReadGroupParent(r))),
+                    ],
                     [("@me", UserId)],
-                    reader => ReadItem(reader).ToWorkItem(),
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
+
+                // 削除されたグループの中の作業は、画面に出ないまま実績が増え続けるので外す。削除された案件の作業は、上の SELECT で除いてある
+                var visible = WorkGroupPruner.Reachable(groups, _ => true);
+                return [.. items.Where(i => i.GroupId == 0 || visible.ContainsKey(i.GroupId))];
             },
             cancellationToken);
+
+    /// <summary>グループの親子だけを読む SQL</summary>
+    /// <param name="projectSelect">案件の番号が 1 列の SELECT</param>
+    /// <returns>削除されていないグループの番号・案件の番号・親のグループの番号を返す SQL</returns>
+    /// <remarks>
+    /// 結果は <see cref="ReadGroupParent"/> で読み、<see cref="WorkGroupPruner"/> に渡す。
+    /// 親をたどるのは DB ではなくメモリで行う。
+    /// </remarks>
+    private string GroupParentsSql(string projectSelect)
+        => $"SELECT g.Id, g.ProjectId, g.ParentGroupId FROM {Dialect.Table("WorkGroup")} g WHERE g.IsDeleted = 0 AND g.ProjectId IN ({projectSelect})";
+
+    /// <summary>グループの親子の行を読む</summary>
+    /// <param name="r">読み取り中の結果</param>
+    /// <returns>番号・案件・親だけを入れたグループ</returns>
+    private static WorkGroup ReadGroupParent(DbDataReader r)
+        => new() { Id = r.GetInt32(0), ProjectId = r.GetInt32(1), ParentGroupId = r.GetInt32(2) };
 
     /// <summary>作業報告の対象の作業の条件</summary>
     /// <param name="alias">作業の表の別名</param>

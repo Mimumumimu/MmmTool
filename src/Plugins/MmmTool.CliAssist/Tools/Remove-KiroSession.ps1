@@ -57,6 +57,7 @@ $leaseDir = Join-Path $kiroHome 'session-leases'
 
 # kiro-cli を動かして標準出力の行を返す。エラー出力は捨てる (結果は一覧の取り直しで確かめる)
 # 動いている間は、スピナーと $Message を出す (kiro-cli は応答に時間がかかり、何も出さないと止まって見えるため)
+# $KiroTimeoutSeconds で終わらなければ、kiro-cli を止めて、分かるエラーを出す
 function Invoke-Kiro([string[]]$KiroArgs, [string]$Message) {
     $old = [Console]::OutputEncoding
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -65,19 +66,18 @@ function Invoke-Kiro([string[]]$KiroArgs, [string]$Message) {
             param($KiroArgs)
             $ErrorActionPreference = 'Continue'   # 標準エラーの出力で止まらないように
             & kiro-cli @KiroArgs 2>$null
-        } @(, $KiroArgs)
+        } @(, $KiroArgs) $KiroTimeoutSeconds
         return @($lines | ForEach-Object { [string]$_ })
     }
+    catch [System.TimeoutException] { throw "kiro-cli が $KiroTimeoutSeconds 秒以内に応答しませんでした。" }
     finally { [Console]::OutputEncoding = $old }
 }
 
-# V2 の一覧 (公式コマンド)と V3 の一覧 (kiro-cli acp)を、スピナー 1 つで取る
+# V3 の一覧 (kiro-cli acp)を取る。制限時間は、全体ではなく、1 件の応答ごとに当てる (会話が多いと、やり取りの回数が増えるため)
 # 別のスレッドで動くので、このスクリプトの関数や変数は見えない。値は引数で渡す
-$fetchAction = {
+$fetchV3Action = {
     param($TimeoutSeconds)
     $ErrorActionPreference = 'Continue'   # 標準エラーの出力で止まらないように
-
-    $v2Text = (@(& kiro-cli chat --list-sessions --all-cwds --format json 2>$null) | ForEach-Object { [string]$_ }) -join "`n"
 
     # acp: 標準入出力で 1 行 1 件の JSON-RPC 2.0 をやり取りする
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -160,15 +160,18 @@ $fetchAction = {
         if (-not $proc.HasExited) { $proc.Kill() }
         $proc.Dispose()
     }
-    [pscustomobject]@{ V2Text = $v2Text; V3 = $v3.ToArray() }
+    [pscustomobject]@{ V3 = $v3.ToArray() }
 }
 
+# V2 の一覧 (公式コマンド)と V3 の一覧を続けて取る。文言が同じなので、スピナーは 1 つに見える
 function Invoke-KiroFetch([string]$Message) {
+    $v2Text = @(Invoke-Kiro @('chat', '--list-sessions', '--all-cwds', '--format', 'json') $Message) -join "`n"
+
     $old = [Console]::OutputEncoding
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     try {
-        $result = @(Invoke-WithSpinner $Message $fetchAction @($KiroTimeoutSeconds))
-        return $result[0]
+        $result = @(Invoke-WithSpinner $Message $fetchV3Action @($KiroTimeoutSeconds))
+        return [pscustomobject]@{ V2Text = $v2Text; V3 = $result[0].V3 }
     }
     catch {
         # 別のスレッドで起きた例外は、包まれて届く。中の文言だけを出す

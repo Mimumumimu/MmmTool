@@ -17,6 +17,20 @@
             <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
 
+        <!-- 2 行の見出しの上の行。1 行の見出しと同じ見た目にする -->
+        <Style x:Key="HeaderNameStyle" BasedOn="{StaticResource BodyStrongTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+
+        <!-- 2 行の見出しの下の行に添える git の用語 -->
+        <Style x:Key="HeaderTermStyle" BasedOn="{StaticResource CaptionTextBlockStyle}" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+
         <!-- ファイルの一覧の入れ物。中のテキストボックスがスクロールするので、入れ物は広げてスクロールさせない -->
         <Style x:Key="FileListFlyoutStyle" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}" TargetType="FlyoutPresenter">
             <Setter Property="MaxWidth" Value="640" />

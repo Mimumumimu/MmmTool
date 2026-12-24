@@ -21,7 +21,7 @@
   <!--
     ビルドの出力から、画面の XAML (.xbf・SDK の .xaml)のばらのファイルを削除する (Features・Shell・MmmSdk.WinUI フォルダーを残さない)。
     中身は MmmTool.pri に入っていて、実行時はそちらから読む。WinUI のビルド (CopyGeneratedXaml)は、.pri に入れたうえで、ばらのファイルも出力へコピーするため。
-    発行 (publish)の出力には、もともとばらのファイルが出ない。ここで消すことで、ビルドの出力を発行物と同じ形にそろえる。理由は docs/build-and-distribution.md の「決定の理由」
+    発行 (publish)の出力には、もともとばらのファイルが出ない。ここで消すことで、ビルドの出力を発行物と同じ形にそろえる。理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」
     消すのは、EXE の横の .xbf と、中身が .xbf・.xaml だけのフォルダー (Assets・Data のように、ほかのファイルがあるフォルダーには触れない)。
   -->
   <Target Name="RemoveLooseXamlAfterBuild" AfterTargets="Build">
@@ -44,7 +44,7 @@
   </Target>
 
   <!--
-    NuGet パッケージの DLL (マネージド・ネイティブ)を、EXE の横ではなく Lib フォルダーに置く (理由は docs/build-and-distribution.md の「決定の理由」)。
+    NuGet パッケージの DLL (マネージド・ネイティブ)を、EXE の横ではなく Lib フォルダーに置く (理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」)。
     置き場所は、コピー先 (DestinationSubPath)を Lib\ に変えて決める。ビルド・発行のどちらのコピーも、これに従う。
     起動時に .NET が DLL を見つけられるよう、MmmTool.deps.json の各ファイルに localPath (実際の置き場所)を書き足す (.NET SDK には、これを書く設定が無いため)。
     パッケージ以外の参照・Windows SDK と WinRT の DLL も、下の MoveReferencesToLib・MoveRuntimePackFilesToLib で Lib に置く。EXE の横に残る DLL は MmmTool.dll と Microsoft.Web.WebView2.Core.dll だけ。

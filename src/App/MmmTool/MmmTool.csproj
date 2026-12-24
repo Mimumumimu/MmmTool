@@ -11,7 +11,7 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <!--
       ビルドも x64 専用にする。ネイティブ DLL が全 CPU 分の runtimes フォルダーではなく、EXE の横に x64 の分だけ置かれる。
-      出力先のパスには RID を付けない。Directory.Build.props の AppendRuntimeIdentifierToOutputPath で行い、bin\<構成>\<TFM>\ のまま。理由は docs/build-and-distribution.md の「決定の理由」
+      出力先のパスには RID を付けない。Directory.Build.props の AppendRuntimeIdentifierToOutputPath で行い、bin\<構成>\<TFM>\ のまま。理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」
     -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
@@ -19,7 +19,7 @@
     <!-- 非パッケージ (WindowsPackageType=None)でも、WinUI のリソース (resources.pri)の生成にこの MSIX ツールを使うため、true のままにする -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
-    <!-- ランタイム (Windows App Runtime / .NET)は PC 側にインストールする前提。ランタイムを同梱して出力の容量を大きくしないため。単一ファイルにはしない。理由は docs/build-and-distribution.md の「決定の理由」にある -->
+    <!-- ランタイム (Windows App Runtime / .NET)は PC 側にインストールする前提。ランタイムを同梱して出力の容量を大きくしないため。単一ファイルにはしない。理由は docs/build-and-distribution.md の「配布」にある -->
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
     <!-- 言語別リソース (NuGet 由来のサテライト DLL)を日本語・英語だけにする -->
@@ -71,7 +71,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <!--
       Windows App SDK は全部入りのパッケージを参照する。CommunityToolkit が古い全部入り 1.6 に依存しているため、部品だけの参照にはできない。
-      そのうえで、使わない部品 (AI・ML・検索・ウィジェット)と、それらだけが使う依存 (MachineLearning・Tensors)は、中身を出力に入れない (DLL を減らすため。理由は docs/build-and-distribution.md の「決定の理由」)
+      そのうえで、使わない部品 (AI・ML・検索・ウィジェット)と、それらだけが使う依存 (MachineLearning・Tensors)は、中身を出力に入れない (DLL を減らすため。理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」)
     -->
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" ExcludeAssets="all" />

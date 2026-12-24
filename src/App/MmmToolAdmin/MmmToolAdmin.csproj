@@ -44,7 +44,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
-    <!-- Windows App SDK は全部入りのパッケージを参照し、使わない部品の中身は出力に入れない。MmmTool と同じで、理由は docs/build-and-distribution.md の「決定の理由」にある -->
+    <!-- Windows App SDK は全部入りのパッケージを参照し、使わない部品の中身は出力に入れない。MmmTool と同じで、理由は docs/build-and-distribution.md の「EXE の横のフォルダと DLL」にある -->
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" ExcludeAssets="all" />
     <PackageReference Include="System.Numerics.Tensors" ExcludeAssets="all" />
